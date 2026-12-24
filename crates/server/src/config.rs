@@ -20,6 +20,11 @@ pub struct Config {
     pub smtp_user: Option<String>,
     pub smtp_pass: Option<String>,
     pub smtp_from: String,
+    // AI Studio: ключи LLM-цепочки (опционально)
+    pub openrouter_key: Option<String>,
+    pub mistral_key: Option<String>,
+    pub xai_key: Option<String>,
+    pub ai_proxy_url: Option<String>,
 }
 
 impl Config {
@@ -43,6 +48,10 @@ impl Config {
                 // По умолчанию — адрес отправителя Yandex SMTP.
                 env::var("SMTP_USER").unwrap_or_else(|_| "noreply@cipherchat.ru".into())
             }),
+            openrouter_key: env::var("OPENROUTER_API_KEY").ok(),
+            mistral_key: env::var("MISTRAL_API_KEY").ok(),
+            xai_key: env::var("XAI_API_KEY").ok(),
+            ai_proxy_url: env::var("AI_PROXY_URL").ok(),
         }
     }
 }

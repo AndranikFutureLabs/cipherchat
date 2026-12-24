@@ -42,6 +42,7 @@ pub fn router(state: AppState) -> Router {
         // AI Studio
         .route("/aistudio/article", post(aistudio::article))
         .route("/aistudio/image", post(aistudio::image))
+        .route("/aistudio/text", post(aistudio::text))
         .nest_service("/uploads", tower_http::services::ServeDir::new(&state.config.uploads_dir))
         .with_state(state)
 }

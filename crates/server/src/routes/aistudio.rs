@@ -102,6 +102,106 @@ pub async fn image(
     Json(json!({ "url": url, "prompt": req.prompt, "size": req.size }))
 }
 
+// ── Текст-ИИ: цепочка провайдеров (как в v0.1) ────────────────
+
+#[derive(Deserialize)]
+pub struct TextReq {
+    pub text: String,
+    #[serde(default = "default_style")] pub style: String,
+}
+fn default_style() -> String { "article".into() }
+
+fn style_prompt(style: &str) -> String {
+    match style {
+        "post" => "Перепиши текст как короткий живой пост для мессенджера. Сохрани смысл, убери воду.".into(),
+        "rewrite" => "Перепиши текст своими словами, улучшив стиль и читаемость.".into(),
+        _ => "Структурируй текст в читаемую статью: заголовок, абзацы, при необходимости списки. Markdown.".into(),
+    }
+}
+
+/// Один вызов chat-completions.
+async fn chat_completion(
+    url: &str, key: &str, model: &str, system: &str, user: &str,
+    proxy: Option<&str>, extra_headers: &[(&str, String)],
+) -> anyhow::Result<String> {
+    let mut builder = reqwest::Client::builder().timeout(std::time::Duration::from_secs(90));
+    if let Some(p) = proxy {
+        builder = builder.proxy(reqwest::Proxy::all(p)?);
+    }
+    let client = builder.build()?;
+    let mut req = client.post(url)
+        .bearer_auth(key)
+        .json(&json!({
+            "model": model,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user}
+            ]
+        }));
+    for (k, v) in extra_headers {
+        req = req.header(*k, v);
+    }
+    let resp = req.send().await?.error_for_status()?;
+    let v: serde_json::Value = resp.json().await?;
+    Ok(v["choices"][0]["message"]["content"]
+        .as_str()
+        .unwrap_or("")
+        .to_string())
+}
+
+/// POST /aistudio/text — структурирование текста через цепочку ИИ.
+pub async fn text(
+    _auth: AuthUser, State(state): State<AppState>, Json(req): Json<TextReq>,
+) -> impl IntoResponse {
+    let system = style_prompt(&req.style);
+    let user = format!("Текст:\n\n{}", req.text);
+    let proxy = state.config.ai_proxy_url.as_deref();
+
+    // 1. OpenRouter (бесплатный nemotron)
+    if let Some(key) = state.config.openrouter_key.as_deref() {
+        let r = chat_completion(
+            "https://openrouter.ai/api/v1/chat/completions", key,
+            "nvidia/nemotron-nvidia-9b-v2:free", &system, &user, proxy,
+            &[("HTTP-Referer", "https://cipherchat.ru".into()),
+              ("X-Title", "CipherChat".into())],
+        ).await;
+        match r {
+            Ok(t) if !t.trim().is_empty() => {
+                return (axum::http::StatusCode::OK, Json(json!({"text": t, "provider": "openrouter"}))).into_response();
+            }
+            other => tracing::warn!("openrouter failed: {other:?}"),
+        }
+    }
+    // 2. Mistral
+    if let Some(key) = state.config.mistral_key.as_deref() {
+        let r = chat_completion(
+            "https://api.mistral.ai/v1/chat/completions", key,
+            "mistral-small-latest", &system, &user, proxy, &[],
+        ).await;
+        match r {
+            Ok(t) if !t.trim().is_empty() => {
+                return (axum::http::StatusCode::OK, Json(json!({"text": t, "provider": "mistral"}))).into_response();
+            }
+            other => tracing::warn!("mistral failed: {other:?}"),
+        }
+    }
+    // 3. xAI Grok
+    if let Some(key) = state.config.xai_key.as_deref() {
+        let r = chat_completion(
+            "https://api.x.ai/v1/chat/completions", key,
+            "grok-3-mini", &system, &user, proxy, &[],
+        ).await;
+        match r {
+            Ok(t) if !t.trim().is_empty() => {
+                return (axum::http::StatusCode::OK, Json(json!({"text": t, "provider": "xai"}))).into_response();
+            }
+            other => tracing::warn!("xai failed: {other:?}"),
+        }
+    }
+    (axum::http::StatusCode::BAD_GATEWAY,
+     Json(json!({"error": "все LLM-провайдеры недоступны"}))).into_response()
+}
+
 // ── HTML-парсинг (без DOM, как в v0.1) ────────────────────────
 
 fn strip_tags(s: &str) -> String {

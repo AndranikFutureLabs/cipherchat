@@ -7,6 +7,7 @@ use serde_json::json;
 pub enum AiTab {
     Article,
     Image,
+    Text,
 }
 
 pub struct AiStudio {
@@ -14,6 +15,8 @@ pub struct AiStudio {
     pub url: String,
     pub prompt: String,
     pub size: String,
+    pub input_text: String,
+    pub style: String,
     pub result: String,
     pub image_url: String,
     pub busy: bool,
@@ -27,6 +30,8 @@ impl Default for AiStudio {
             url: String::new(),
             prompt: String::new(),
             size: "1024x1024".into(),
+            input_text: String::new(),
+            style: "article".into(),
             result: String::new(),
             image_url: String::new(),
             busy: false,
@@ -44,6 +49,7 @@ impl AiStudio {
                 ui.separator();
                 ui.selectable_value(&mut self.tab, AiTab::Article, "🔗 Статья по ссылке");
                 ui.selectable_value(&mut self.tab, AiTab::Image, "🎨 Картинка");
+                ui.selectable_value(&mut self.tab, AiTab::Text, "📝 Текст-ИИ");
             });
         });
         let mut req: Option<(&'static str, serde_json::Value)> = None;
@@ -62,6 +68,35 @@ impl AiStudio {
                             req = Some(("article", json!({ "url": self.url.clone() })));
                         }
                     });
+                }
+                AiTab::Text => {
+                    ui.horizontal(|ui| {
+                        ui.label("Стиль:");
+                        egui::ComboBox::from_label("")
+                            .selected_text(match self.style.as_str() {
+                                "post" => "Пост",
+                                "rewrite" => "Переписать",
+                                _ => "Статья",
+                            })
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut self.style, "article".into(), "Статья");
+                                ui.selectable_value(&mut self.style, "post".into(), "Пост");
+                                ui.selectable_value(&mut self.style, "rewrite".into(), "Переписать");
+                            });
+                        if ui.add_enabled(!self.busy && !self.input_text.is_empty(),
+                            egui::Button::new("✨ Обработать")).clicked()
+                        {
+                            self.busy = true;
+                            self.error.clear();
+                            req = Some(("text", json!({
+                                "text": self.input_text.clone(),
+                                "style": self.style.clone(),
+                            })));
+                        }
+                    });
+                    ui.add(egui::TextEdit::multiline(&mut self.input_text)
+                        .hint_text("Вставь текст для обработки…")
+                        .desired_rows(8).desired_width(ui.available_width()));
                 }
                 AiTab::Image => {
                     ui.horizontal(|ui| {

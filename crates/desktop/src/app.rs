@@ -178,6 +178,8 @@ impl eframe::App for App {
                                 .map(|v| format!("ok:ai_result:{}", v["markdown"].as_str().unwrap_or(""))),
                             "image" => api_post(&api, "/aistudio/image", &body).await
                                 .map(|v| format!("ok:ai_image:{}", v["url"].as_str().unwrap_or(""))),
+                            "text" => api_post(&api, "/aistudio/text", &body).await
+                                .map(|v| format!("ok:ai_result:{}", v["text"].as_str().unwrap_or(""))),
                             _ => Err(anyhow::anyhow!("unknown")),
                         };
                         let _ = tx.send(r.unwrap_or_else(|e| format!("err:{e}")));
