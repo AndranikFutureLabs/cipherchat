@@ -2,15 +2,43 @@
 name = "cipherchat-desktop"
 version.workspace = true
 edition.workspace = true
-
 build = "build.rs"
 
 [[bin]]
 name = "cipherchat-desktop"
 path = "src/main.rs"
 
+[dependencies]
+cipherchat-types = { path = "../types" }
+cipherchat-crypto = { path = "../crypto" }
+cipherchat-remote-protocol = { path = "../remote-protocol" }
+eframe = { workspace = true, features = ["wgpu"] }
+egui = { workspace = true }
+egui_extras = { workspace = true }
+image = { workspace = true }
+tokio = { workspace = true }
+tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
+futures-util = "0.3"
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+anyhow = { workspace = true }
+arboard = { workspace = true }
+open = { workspace = true }
+dirs = { workspace = true }
+reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
+base64 = "0.22"
+bytes = { workspace = true }
+tracing = { workspace = true }
+webrtc = { workspace = true }
+cpal = { workspace = true }
+
 [build-dependencies]
 winresource = "0.1"
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+cipherchat-remote-host = { path = "../remote-host" }
 
 [target.'cfg(target_os = "android")'.dependencies]
 android-activity = { version = "=0.6.1", features = ["native-activity"] }
@@ -29,32 +57,3 @@ icon = "@mipmap/ic_launcher"
 
 [package.metadata.android.application.activity]
 orientation = "portrait"
-
-[dependencies]
-cipherchat-types = { path = "../types" }
-cipherchat-crypto = { path = "../crypto" }
-cipherchat-remote-protocol = { path = "../remote-protocol" }
-[target.'cfg(not(target_os = "android"))'.dependencies]
-cipherchat-remote-host = { path = "../remote-host" }
-eframe = { workspace = true, features = ["wgpu"] }
-egui = { workspace = true }
-egui_extras = { workspace = true }
-image = { workspace = true }
-
-tokio = { workspace = true }
-serde = { workspace = true }
-serde_json = { workspace = true }
-uuid = { workspace = true }
-chrono = { workspace = true }
-anyhow = { workspace = true }
-arboard = { workspace = true }
-open = { workspace = true }
-dirs = { workspace = true }
-reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
-tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
-futures-util = "0.3"
-base64 = "0.22"
-webrtc = { workspace = true }
-cpal = { workspace = true }
-bytes = { workspace = true }
-tracing = { workspace = true }
