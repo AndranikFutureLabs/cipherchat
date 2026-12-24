@@ -45,6 +45,8 @@ pub struct App {
     pub new_chat_title: String,
     pub search_query: String,
     pub search_results: Vec<crate::api::User>,
+    pub discover: Vec<Chat>,
+    pub joined_chat_ids: Vec<Uuid>,
 
     // chat
     pub messages: Vec<Message>,
@@ -122,6 +124,8 @@ impl App {
             new_chat_title: String::new(),
             search_query: String::new(),
             search_results: Vec::new(),
+            discover: Vec::new(),
+            joined_chat_ids: Vec::new(),
             messages: Vec::new(),
             input: String::new(),
             ws_out: None,
@@ -223,6 +227,7 @@ impl App {
             }
             "chats" => {
                 if let Ok(list) = serde_json::from_str::<Vec<Chat>>(data) {
+                    self.joined_chat_ids = list.iter().map(|c| c.id).collect();
                     self.chats = list;
                 }
             }
@@ -232,6 +237,14 @@ impl App {
                 }
             }
             "chat_created" => {
+                self.reload_chats();
+            }
+            "discover" => {
+                if let Ok(list) = serde_json::from_str::<Vec<Chat>>(data) {
+                    self.discover = list;
+                }
+            }
+            "joined" => {
                 self.reload_chats();
             }
             "search" => {
@@ -501,6 +514,37 @@ impl App {
                         self.rt.spawn(async move {
                             let r = api.create_direct(peer).await
                                 .map(|c| format!("ok:direct_created:{}", c.id));
+                            let _ = tx.send(r.unwrap_or_else(|e| format!("err:{e}")));
+                        });
+                    }
+                });
+            }
+            ui.separator();
+            // Каталог каналов: discover + подписка.
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("🌐 Каталог каналов:").strong());
+                if ui.small_button("Обновить каталог").clicked() || self.discover.is_empty() {
+                    let api = self.clone_api();
+                    let tx = self.ui_events_tx.clone();
+                    self.rt.spawn(async move {
+                        let r = api.discover().await
+                            .map(|l| format!("ok:discover:{}", serde_json::to_string(&l).unwrap_or_default()));
+                        let _ = tx.send(r.unwrap_or_else(|e| format!("err:{e}")));
+                    });
+                }
+            });
+            for d in self.discover.clone() {
+                if self.joined_chat_ids.contains(&d.id) {
+                    continue;
+                }
+                ui.horizontal(|ui| {
+                    ui.label(format!("📢 {}", d.title.clone().unwrap_or_default()));
+                    if ui.small_button("➕ Подписаться").clicked() {
+                        let api = self.clone_api();
+                        let id = d.id;
+                        let tx = self.ui_events_tx.clone();
+                        self.rt.spawn(async move {
+                            let r = api.join_chat(id).await.map(|_| "ok:joined:".to_string());
                             let _ = tx.send(r.unwrap_or_else(|e| format!("err:{e}")));
                         });
                     }

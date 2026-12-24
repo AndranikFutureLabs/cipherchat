@@ -138,6 +138,22 @@ impl Api {
         Ok(serde_json::from_value(v)?)
     }
 
+    /// GET /discover — публичные каналы/группы.
+    pub async fn discover(&self) -> Result<Vec<Chat>> {
+        let v = self.get("/discover").await?;
+        Ok(serde_json::from_value(v)?)
+    }
+
+    /// POST /chats/:id/join — подписаться.
+    pub async fn join_chat(&self, chat_id: Uuid) -> Result<()> {
+        let mut req = self.http.post(format!("{}/chats/{chat_id}/join", self.base));
+        if let Some(t) = self.auth() {
+            req = req.bearer_auth(t);
+        }
+        req.send().await?.error_for_status()?;
+        Ok(())
+    }
+
     /// POST /chats — direct-диалог с peer_id.
     pub async fn create_direct(&self, peer_id: Uuid) -> Result<Chat> {
         let v = self.post("/chats", &json!({"type": "direct", "peer_id": peer_id}), true).await?;
