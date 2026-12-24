@@ -1,0 +1,736 @@
+//! Приложение CipherChat: экраны Auth → Chats → Chat.
+
+use egui::{Color32, RichText, TextureHandle};
+use serde_json::json;
+use uuid::Uuid;
+
+use crate::api::{Api, Chat, Message};
+use cipherchat_crypto::SecretKey;
+use crate::remote;
+use crate::ws;
+use cipherchat_remote_host::HostSession;
+use cipherchat_remote_protocol::HostToController;
+
+#[derive(PartialEq)]
+pub enum Screen {
+    Auth,
+    Chats,
+    Chat(Uuid),
+    Remote,
+    Ai,
+}
+
+pub struct App {
+    pub rt: tokio::runtime::Runtime,
+    pub api: Api,
+    pub screen: Screen,
+    pub secret: SecretKey,
+
+    // auth
+    pub email: String,
+    pub display_name: String,
+    pub password: String,
+    pub use_code_auth: bool,
+    pub code: String,
+    pub pending_code: bool,
+    pub auth_error: String,
+    pub status: String,
+    pub busy: bool,
+
+    // chats
+    pub chats: Vec<Chat>,
+    pub new_chat_title: String,
+
+    // chat
+    pub messages: Vec<Message>,
+    pub input: String,
+    pub ws_out: Option<ws::WsClient>,
+    pub ui_events: std::sync::mpsc::Receiver<String>,
+    pub ui_events_tx: std::sync::mpsc::Sender<String>,
+
+    // remote
+    pub host_session: Option<HostSession>,
+    /// WS-отправитель для remote (транспорт).
+    pub remote_tx: Option<std::sync::mpsc::Sender<String>>,
+    pub remote_target: Option<Uuid>,
+    pub remote_target_str: String,
+    pub remote_frame: Option<Vec<u8>>, // последний JPEG
+    pub remote_frame_tex: Option<TextureHandle>,
+    pub remote_screen_info: Option<Vec<cipherchat_remote_protocol::MonitorInfo>>,
+    pub remote_selected_monitor: usize,
+    pub remote_clipboard_text: String,
+    pub remote_status: String,
+
+    // ai studio
+    pub ai: crate::ai::AiStudio,
+}
+
+type Tx = std::sync::mpsc::Sender<String>;
+
+/// POST с авторизацией, ответ — serde_json::Value.
+async fn api_post(api: &Api, path: &str, body: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
+    let token = api.token.read().unwrap().clone().unwrap_or_default();
+    let resp = api.http
+        .post(format!("{}{path}", api.base))
+        .bearer_auth(token)
+        .json(body)
+        .send()
+        .await?
+        .error_for_status()?;
+    Ok(resp.json().await?)
+}
+
+impl App {
+    pub fn new() -> Self {
+        let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+        let (tx, rx) = std::sync::mpsc::channel();
+        Self {
+            rt,
+            api: Api::new("http://45.92.160.75:8081"),
+            screen: Screen::Auth,
+            secret: SecretKey::generate(),
+            email: String::new(),
+            display_name: String::new(),
+            password: String::new(),
+            use_code_auth: false,
+            code: String::new(),
+            pending_code: false,
+            auth_error: String::new(),
+            status: String::new(),
+            busy: false,
+            chats: Vec::new(),
+            new_chat_title: String::new(),
+            messages: Vec::new(),
+            input: String::new(),
+            ws_out: None,
+            ui_events: rx,
+            ui_events_tx: tx,
+            host_session: None,
+            remote_tx: None,
+            remote_target: None,
+            remote_target_str: String::new(),
+            remote_frame: None,
+            remote_frame_tex: None,
+            remote_screen_info: None,
+            remote_selected_monitor: 0,
+            remote_clipboard_text: String::new(),
+            remote_status: String::new(),
+            ai: Default::default(),
+        }
+    }
+
+    fn clone_api(&self) -> Api {
+        let api = Api::new(&self.api.base);
+        *api.token.write().unwrap() = self.api.token.read().unwrap().clone();
+        *api.refresh_token.write().unwrap() = self.api.refresh_token.read().unwrap().clone();
+        api
+    }
+}
+
+impl eframe::App for App {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        while let Ok(ev) = self.ui_events.try_recv() {
+            self.handle_event(ev);
+        }
+        match self.screen {
+            Screen::Auth => self.ui_auth(ctx),
+            Screen::Chats => self.ui_chats(ctx),
+            Screen::Chat(id) => self.ui_chat(ctx, id),
+            Screen::Remote => self.ui_remote(ctx),
+            Screen::Ai => {
+                let req = self.ai.ui(ctx);
+                if let Some((kind, body)) = req {
+                    let api = self.clone_api();
+                    let tx = self.ui_events_tx.clone();
+                    self.rt.spawn(async move {
+                        let r = match kind {
+                            "article" => api_post(&api, "/aistudio/article", &body).await
+                                .map(|v| format!("ok:ai_result:{}", v["markdown"].as_str().unwrap_or(""))),
+                            "image" => api_post(&api, "/aistudio/image", &body).await
+                                .map(|v| format!("ok:ai_image:{}", v["url"].as_str().unwrap_or(""))),
+                            _ => Err(anyhow::anyhow!("unknown")),
+                        };
+                        let _ = tx.send(r.unwrap_or_else(|e| format!("err:{e}")));
+                    });
+                }
+            }
+        }
+    }
+}
+
+impl App {
+    fn handle_event(&mut self, ev: String) {
+        self.busy = false;
+        let Some((kind, payload)) = ev.split_once(':') else { return };
+        match kind {
+            "err" => self.auth_error = payload.to_string(),
+            "ok" => self.handle_ok(payload),
+            _ => {}
+        }
+    }
+
+    fn handle_ok(&mut self, payload: &str) {
+        let Some((tag, data)) = payload.split_once(':') else { return };
+        self.auth_error.clear();
+        match tag {
+            "registered" | "login_code" => {
+                self.pending_code = true;
+                self.status = if data.is_empty() {
+                    "Код отправлен на email".into()
+                } else {
+                    format!("Dev-код: {data}")
+                };
+            }
+            "authed" => {
+                self.status.clear();
+                self.screen = Screen::Chats;
+                self.reload_chats();
+            }
+            "chats" => {
+                if let Ok(list) = serde_json::from_str::<Vec<Chat>>(data) {
+                    self.chats = list;
+                }
+            }
+            "messages" => {
+                if let Ok(list) = serde_json::from_str::<Vec<Message>>(data) {
+                    self.messages = list;
+                }
+            }
+            "chat_created" => {
+                self.reload_chats();
+            }
+            "ai_result" => {
+                self.ai.busy = false;
+                self.ai.result = data.to_string();
+            }
+            "ai_image" => {
+                self.ai.busy = false;
+                self.ai.image_url = data.to_string();
+            }
+            "ws_connected" => {
+                self.status = "WS подключён".into();
+                // remote-транспорт использует тот же WS-канал событий,
+                // но требует собственный mpsc для capture-потока.
+            }
+            "ws_event" => self.handle_ws_event(data),
+            "remote_started" => {
+                self.remote_status = "Раздаём экран".into();
+            }
+            _ => {}
+        }
+    }
+
+    fn handle_ws_event(&mut self, json: &str) {
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(json) else { return };
+        // Remote-события идут отдельным потоком обработки.
+        let ev_type = v["type"].as_str().unwrap_or("");
+        if ev_type.starts_with("remote:") {
+            self.handle_remote_event(&v);
+            return;
+        }
+        match ev_type {
+            "message:new" => {
+                if let Ok(msg) = serde_json::from_value::<Message>(v["payload"]["message"].clone()) {
+                    if matches!(self.screen, Screen::Chat(id) if msg.chatId == Some(id)) {
+                        self.messages.push(msg);
+                    }
+                }
+            }
+            "message:deleted" => {
+                if let Ok(id) = serde_json::from_value::<Uuid>(v["payload"]["messageId"].clone()) {
+                    for m in &mut self.messages {
+                        if m.id == id {
+                            m.deleted = true;
+                        }
+                    }
+                }
+            }
+            "message:edited" => {
+                if let Ok(msg) = serde_json::from_value::<Message>(v["payload"].clone()) {
+                    for m in &mut self.messages {
+                        if m.id == msg.id {
+                            m.encryptedContent = msg.encryptedContent.clone();
+                            m.edited = true;
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn reload_chats(&mut self) {
+        let api = self.clone_api();
+        let tx = self.ui_events_tx.clone();
+        self.rt.spawn(async move {
+            let r = api.chats().await
+                .map(|l| format!("ok:chats:{}", serde_json::to_string(&l).unwrap_or_default()));
+            let _ = tx.send(r.unwrap_or_else(|e| format!("err:{e}")));
+        });
+    }
+
+    // ── Auth ────────────────────────────────────────────────────
+    fn ui_auth(&mut self, ctx: &egui::Context) {
+        egui::CentralPanel::default().show(ctx, |ui| {
+            ui.vertical_centered(|ui| {
+                ui.add_space(40.0);
+                ui.heading(RichText::new("🔐 CipherChat").size(28.0));
+                ui.add_space(16.0);
+                ui.add(egui::TextEdit::singleline(&mut self.email).hint_text("Email").desired_width(280.0));
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut self.use_code_auth, "Код по email");
+                });
+                if self.use_code_auth {
+                    ui.add(egui::TextEdit::singleline(&mut self.display_name)
+                        .hint_text("Имя (для регистрации)").desired_width(280.0));
+                    if self.pending_code {
+                        ui.add(egui::TextEdit::singleline(&mut self.code).hint_text("Код из письма").desired_width(280.0));
+                    }
+                } else {
+                    ui.add(egui::TextEdit::singleline(&mut self.display_name)
+                        .hint_text("Имя (для регистрации)").desired_width(280.0));
+                    ui.add(egui::TextEdit::singleline(&mut self.password)
+                        .hint_text("Пароль (мин. 6 символов)").password(true).desired_width(280.0));
+                }
+                ui.add_space(8.0);
+                let tx = self.ui_events_tx.clone();
+                if self.use_code_auth {
+                    if self.pending_code {
+                        if ui.add_enabled(!self.busy, egui::Button::new("Подтвердить код")).clicked() && !self.code.is_empty() {
+                            self.busy = true;
+                            let api = self.clone_api();
+                            let (email, code) = (self.email.clone(), self.code.clone());
+                            self.rt.spawn(async move {
+                                let r = match api.login_verify(&email, &code).await {
+                                    Ok(()) => Ok("ok:authed:".to_string()),
+                                    Err(_) => api.register_verify(&email, &code).await
+                                        .map(|_| "ok:authed:".to_string()),
+                                };
+                                let _ = tx.send(r.unwrap_or_else(|e| format!("err:{e}")));
+                            });
+                        }
+                    } else {
+                        ui.horizontal(|ui| {
+                            if ui.add_enabled(!self.busy, egui::Button::new("Регистрация (код)")).clicked() && !self.email.is_empty() {
+                                self.busy = true;
+                                let api = self.clone_api();
+                                let (email, name) = (self.email.clone(), self.display_name.clone());
+                                let tx = tx.clone();
+                                self.rt.spawn(async move {
+                                    let r = api.register(&email, &name).await
+                                        .map(|c| format!("ok:registered:{}", c.unwrap_or_default()));
+                                    let _ = tx.send(r.unwrap_or_else(|e| format!("err:{e}")));
+                                });
+                            }
+                            if ui.add_enabled(!self.busy, egui::Button::new("Вход (код)")).clicked() && !self.email.is_empty() {
+                                self.busy = true;
+                                let api = self.clone_api();
+                                let email = self.email.clone();
+                                self.rt.spawn(async move {
+                                    let r = api.login(&email).await
+                                        .map(|c| format!("ok:login_code:{}", c.unwrap_or_default()));
+                                    let _ = tx.send(r.unwrap_or_else(|e| format!("err:{e}")));
+                                });
+                            }
+                        });
+                    }
+                } else if !self.pending_code {
+                    ui.horizontal(|ui| {
+                        if ui.add_enabled(!self.busy, egui::Button::new("Создать аккаунт")).clicked()
+                            && !self.email.is_empty() && !self.display_name.is_empty() && self.password.len() >= 6
+                        {
+                            self.busy = true;
+                            let api = self.clone_api();
+                            let (email, name, pw) =
+                                (self.email.clone(), self.display_name.clone(), self.password.clone());
+                            let tx = tx.clone();
+                            self.rt.spawn(async move {
+                                let r = api.password_register(&email, &name, &pw).await
+                                    .map(|_| "ok:authed:".to_string());
+                                let _ = tx.send(r.unwrap_or_else(|e| format!("err:{e}")));
+                            });
+                        }
+                        if ui.add_enabled(!self.busy, egui::Button::new("Войти")).clicked()
+                            && !self.email.is_empty() && !self.password.is_empty()
+                        {
+                            self.busy = true;
+                            let api = self.clone_api();
+                            let (email, pw) = (self.email.clone(), self.password.clone());
+                            let tx = tx.clone();
+                            self.rt.spawn(async move {
+                                let r = api.password_login(&email, &pw).await
+                                    .map(|_| "ok:authed:".to_string());
+                                let _ = tx.send(r.unwrap_or_else(|e| format!("err:{e}")));
+                            });
+                        }
+                    });
+                }
+                if !self.status.is_empty() {
+                    ui.label(RichText::new(&self.status).color(Color32::DARK_GREEN));
+                }
+                if !self.auth_error.is_empty() {
+                    ui.label(RichText::new(&self.auth_error).color(Color32::RED));
+                }
+                ui.label(RichText::new(format!("Сервер: {}", self.api.base)).small().weak());
+            });
+        });
+    }
+
+    // ── Chats ───────────────────────────────────────────────────
+    fn ui_chats(&mut self, ctx: &egui::Context) {
+        egui::TopBottomPanel::top("chats_top").show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Чаты").size(18.0).strong());
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button("🖥 Remote").clicked() {
+                        self.screen = Screen::Remote;
+                    }
+                    if ui.button("✨ AI").clicked() {
+                        self.screen = Screen::Ai;
+                    }
+                    if ui.button("＋ Создать").clicked() && !self.new_chat_title.is_empty() {
+                        self.busy = true;
+                        let api = self.clone_api();
+                        let title = self.new_chat_title.clone();
+                        let tx = self.ui_events_tx.clone();
+                        self.rt.spawn(async move {
+                            let r = api.create_chat("channel", &title).await
+                                .map(|c| format!("ok:chat_created:{}", c.id));
+                            let _ = tx.send(r.unwrap_or_else(|e| format!("err:{e}")));
+                        });
+                        self.new_chat_title.clear();
+                    }
+                    ui.add(egui::TextEdit::singleline(&mut self.new_chat_title)
+                        .hint_text("Название канала").desired_width(140.0));
+                });
+            });
+        });
+        egui::CentralPanel::default().show(ctx, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                for chat in self.chats.clone() {
+                    let title = chat.title.clone().unwrap_or_else(|| "Без названия".into());
+                    let id = chat.id;
+                    if ui.add(
+                        egui::Button::new(RichText::new(format!("#{title}")).size(15.0))
+                            .fill(Color32::from_rgb(240, 245, 255))
+                            .min_size(egui::vec2(ui.available_width(), 40.0)),
+                    ).clicked() {
+                        self.open_chat(id);
+                    }
+                }
+                if self.chats.is_empty() {
+                    ui.label("Пока нет чатов.");
+                }
+            });
+        });
+    }
+
+    fn open_chat(&mut self, id: Uuid) {
+        self.screen = Screen::Chat(id);
+        self.messages.clear();
+        self.connect_ws();
+        let api = self.clone_api();
+        let tx = self.ui_events_tx.clone();
+        self.rt.spawn(async move {
+            let r = api.messages(id).await
+                .map(|l| format!("ok:messages:{}", serde_json::to_string(&l).unwrap_or_default()));
+            let _ = tx.send(r.unwrap_or_else(|e| format!("err:{e}")));
+        });
+    }
+
+    fn connect_ws(&mut self) {
+        if self.ws_out.is_some() {
+            return;
+        }
+        let Some(token) = self.api.token.read().unwrap().clone() else { return };
+        let url = self.api.base.replacen("http", "ws", 1) + "/ws";
+        let tx = self.ui_events_tx.clone();
+        // std-канал для remote-транспорта (capture-поток/контролёр), мост в tokio.
+        let (r_tx, r_rx) = std::sync::mpsc::channel::<String>();
+        self.remote_tx = Some(r_tx);
+        self.rt.spawn(async move {
+            match ws::connect(&url, &token).await {
+                Ok((client, mut rx)) => {
+                    let outgoing = client.outgoing.clone();
+                    let _ = tx.send("ok:ws_connected:".into());
+                    // Мост: std-отправители remote → tokio WS.
+                    std::thread::spawn(move || {
+                        while let Ok(m) = r_rx.recv() {
+                            if outgoing.send(m).is_err() {
+                                break;
+                            }
+                        }
+                    });
+                    while let Some(txt) = rx.recv().await {
+                        let _ = tx.send(format!("ok:ws_event:{}", txt.replace('\n', " ")));
+                    }
+                }
+                Err(e) => {
+                    let _ = tx.send(format!("err:WS: {e}"));
+                }
+            }
+        });
+    }
+
+    // ── Remote-доступ ───────────────────────────────────────────
+    fn handle_remote_event(&mut self, v: &serde_json::Value) {
+        match v["type"].as_str().unwrap_or("") {
+            "remote:screen-info" => {
+                if let Some(HostToController::ScreenInfo { monitors }) =
+                    remote::parse_host_msg(&v["payload"])
+                {
+                    self.remote_screen_info = Some(monitors);
+                }
+            }
+            "remote:frame" => {
+                if let Some(HostToController::VideoFrame { data, .. }) =
+                    remote::parse_host_msg(&v["payload"])
+                {
+                    self.remote_frame = Some(data);
+                }
+            }
+            "remote:control" => {
+                // Мы хост: команда контролёра → очередь сессии.
+                if let (Some(session), Some(cmd)) =
+                    (self.host_session.as_ref(), remote::parse_host_command(&v["payload"]))
+                {
+                    match cmd {
+                        cipherchat_remote_host::HostCommand::Input(ev) => session.push_input(ev),
+                        cipherchat_remote_host::HostCommand::SelectMonitor(i) => session.select_monitor(i),
+                        cipherchat_remote_host::HostCommand::SetClipboard(t) => session.set_clipboard(t),
+                        cipherchat_remote_host::HostCommand::RequestKeyframe => session.request_keyframe(),
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn start_host(&mut self, target: Uuid) {
+        let Some(tx) = self.remote_tx.clone() else {
+            self.remote_status = "WS не подключён".into();
+            return;
+        };
+        let sink = remote::HostWsSink { target, out: tx };
+        self.host_session = Some(HostSession::start(8, sink));
+        self.remote_target = Some(target);
+        self.remote_status = "Раздаём экран".into();
+    }
+
+    fn stop_host(&mut self) {
+        if let Some(s) = self.host_session.take() {
+            s.stop();
+        }
+        self.remote_status = String::new();
+    }
+
+    fn ui_remote(&mut self, ctx: &egui::Context) {
+        egui::TopBottomPanel::top("remote_top").show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                if ui.button("←").clicked() {
+                    self.stop_host();
+                    self.screen = Screen::Chats;
+                }
+                ui.label(RichText::new("🖥 Удалённый доступ").size(18.0).strong());
+                ui.label(RichText::new(&self.remote_status).small().weak());
+            });
+        });
+        egui::CentralPanel::default().show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.label("Peer (user id):");
+                ui.add(egui::TextEdit::singleline(&mut self.remote_target_str)
+                    .desired_width(280.0));
+            });
+            ui.horizontal(|ui| {
+                let target = self.remote_target_str.trim().parse::<Uuid>().ok();
+                if ui.button("▶ Раздавать экран").clicked() {
+                    if let Some(t) = target {
+                        self.connect_ws();
+                        self.start_host(t);
+                    }
+                }
+                if ui.button("■ Стоп").clicked() {
+                    self.stop_host();
+                }
+                // Контролёр: выбор монитора.
+                let mut sel_monitor = self.remote_selected_monitor;
+                let monitors = self.remote_screen_info.clone().unwrap_or_default();
+                egui::ComboBox::from_label("Монитор")
+                    .selected_text(if monitors.is_empty() {
+                        "—".into()
+                    } else {
+                        let m = &monitors[sel_monitor.min(monitors.len() - 1)];
+                        format!("#{} {}x{} (DPI {:.2})", m.index, m.width, m.height, m.dpi_scale)
+                    })
+                    .show_ui(ui, |ui| {
+                        for m in &monitors {
+                            ui.selectable_value(&mut sel_monitor, m.index, format!("#{}", m.index));
+                        }
+                    });
+                if sel_monitor != self.remote_selected_monitor {
+                    self.remote_selected_monitor = sel_monitor;
+                    if let (Some(tx), Some(t)) = (self.remote_tx.clone(), self.remote_target) {
+                        remote::select_monitor(&tx, t, sel_monitor);
+                    }
+                }
+                if ui.button("📋 В буфер хоста").clicked() {
+                    if let (Some(tx), Some(t)) = (self.remote_tx.clone(), target.or(self.remote_target)) {
+                        let text = self.remote_clipboard_text.clone();
+                        if !text.is_empty() {
+                            let ev = json!({
+                                "type": "remote:control",
+                                "payload": { "toUserId": t,
+                                    "msg": { "Clipboard": { "text": text } } }
+                            });
+                            let _ = tx.send(ev.to_string());
+                        }
+                    }
+                }
+                ui.add(egui::TextEdit::singleline(&mut self.remote_clipboard_text)
+                    .hint_text("Текст в буфер хоста").desired_width(180.0));
+            });
+            ui.separator();
+
+            // Вид контролёра: показываем последний кадр хоста.
+            if let Some(jpeg) = self.remote_frame.clone() {
+                if let Ok(img) = image::load_from_memory(&jpeg) {
+                    let rgba = img.to_rgba8();
+                    let size = [rgba.width() as usize, rgba.height() as usize];
+                    let color = egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw());
+                    let tex = self.remote_frame_tex.get_or_insert_with(|| {
+                        ctx.load_texture("remote", color.clone(), egui::TextureOptions::default())
+                    });
+                    tex.set(color, egui::TextureOptions::default());
+                    let tex_id = tex.id();
+                    let size_vec = egui::Vec2::new(
+                        ui.available_width(),
+                        ui.available_width() * size[1] as f32 / size[0] as f32,
+                    );
+                    let img_resp = ui.add(egui::Image::new((tex_id, size_vec)));
+                    // Управление мышью: координаты → нормализованные → хост.
+                    if let Some(target) = self.remote_target {
+                        let tx_opt = self.remote_tx.clone();
+                        if let (Some(tx), Some(rect)) = (tx_opt, Some(img_resp.rect)) {
+                            let norm = |pos: egui::Pos2| -> (f32, f32) {
+                                (
+                                    ((pos.x - rect.left()) / rect.width()).clamp(0.0, 1.0),
+                                    ((pos.y - rect.top()) / rect.height()).clamp(0.0, 1.0),
+                                )
+                            };
+                            ui.input(|i| {
+                                for ev in &i.events {
+                                    match ev {
+                                        egui::Event::PointerButton { pos, button, pressed, .. } => {
+                                            let mb = match button {
+                                                egui::PointerButton::Secondary =>
+                                                    cipherchat_remote_protocol::MouseButton::Right,
+                                                egui::PointerButton::Middle =>
+                                                    cipherchat_remote_protocol::MouseButton::Middle,
+                                                _ => cipherchat_remote_protocol::MouseButton::Left,
+                                            };
+                                            let (nx, ny) = norm(*pos);
+                                            remote::send_input(&tx, target, cipherchat_remote_protocol::InputEvent::MouseButton {
+                                                x: nx, y: ny, button: mb, down: *pressed,
+                                            });
+                                        }
+                                        egui::Event::PointerMoved(pos) => {
+                                            let (nx, ny) = norm(*pos);
+                                            remote::send_input(&tx, target, cipherchat_remote_protocol::InputEvent::MouseMove {
+                                                x: nx, y: ny,
+                                            });
+                                        }
+                                        egui::Event::Text(text) => {
+                                            remote::send_input(&tx, target, cipherchat_remote_protocol::InputEvent::Text {
+                                                text: text.clone(),
+                                            });
+                                        }
+                                        egui::Event::Key { key, pressed, modifiers, .. } => {
+                                            if let Some(vk) = remote::egui_key_to_vk(*key) {
+                                                remote::send_input(&tx, target, cipherchat_remote_protocol::InputEvent::Key {
+                                                    code: vk, down: *pressed,
+                                                    modifiers: remote::egui_mods(*modifiers),
+                                                });
+                                            }
+                                        }
+                                        egui::Event::MouseWheel { unit, delta, .. } => {
+                                            let d = match unit {
+                                                egui::MouseWheelUnit::Line => delta.y * 3.0,
+                                                _ => delta.y * 30.0,
+                                            };
+                                            if d.abs() > 0.01 {
+                                                remote::send_input(&tx, target, cipherchat_remote_protocol::InputEvent::Scroll { delta_y: d });
+                                            }
+                                        }
+                                        _ => {}
+                                    }
+                                }
+                            });
+                        }
+                    }
+                }
+            } else {
+                ui.label("Ожидаем кадры от хоста…");
+            }
+            if !self.remote_status.is_empty() {
+                ui.label(RichText::new(&self.remote_status).small().weak());
+            }
+        });
+    }
+
+    // ── Chat ────────────────────────────────────────────────────
+    fn ui_chat(&mut self, ctx: &egui::Context, chat_id: Uuid) {
+        egui::TopBottomPanel::top("chat_top").show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                if ui.button("←").clicked() {
+                    self.screen = Screen::Chats;
+                }
+                ui.label(RichText::new("Чат").size(18.0).strong());
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(RichText::new(&self.status).small().weak());
+                });
+            });
+        });
+        egui::TopBottomPanel::bottom("chat_input").show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                let send_btn = ui.add_enabled(!self.input.is_empty(), egui::Button::new("➤"));
+                let input = ui.add(egui::TextEdit::singleline(&mut self.input)
+                    .hint_text("Сообщение…").desired_width(ui.available_width()));
+                let enter = input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                if ((send_btn.clicked() || enter) && !self.input.is_empty()) {
+                    let text = std::mem::take(&mut self.input);
+                    let ev = serde_json::json!({
+                        "type": "message:new",
+                        "payload": {
+                            "chatId": chat_id,
+                            "clientMsgId": Uuid::new_v4().to_string(),
+                            "encryptedContent": text,
+                        }
+                    });
+                    if let Some(ws) = &self.ws_out {
+                        let _ = ws.outgoing.send(ev.to_string());
+                    } else {
+                        self.status = "WS не подключён".into();
+                    }
+                }
+            });
+        });
+        egui::CentralPanel::default().show(ctx, |ui| {
+            egui::ScrollArea::vertical().stick_to_bottom(true).show(ui, |ui| {
+                for m in &self.messages {
+                    let text = m.encryptedContent.clone().unwrap_or_default();
+                    let body = if m.deleted {
+                        RichText::new("сообщение удалено").weak().italics()
+                    } else if m.edited {
+                        RichText::new(format!("{text} (изменено)"))
+                    } else {
+                        RichText::new(text)
+                    };
+                    ui.label(body);
+                    ui.separator();
+                }
+            });
+        });
+    }
+}
+
+pub type EventTx = Tx;

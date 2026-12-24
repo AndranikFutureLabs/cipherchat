@@ -1,0 +1,15 @@
+[package]
+name = "cipherchat-crypto"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+x25519-dalek = { workspace = true }
+aes-gcm = { workspace = true }
+hkdf = { workspace = true }
+sha2 = { workspace = true }
+rand = { workspace = true }
+thiserror = { workspace = true }
+serde = { workspace = true }
+zeroize = "1"
+base64 = "0.22"

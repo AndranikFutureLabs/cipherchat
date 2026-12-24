@@ -1,0 +1,7 @@
+# Локальная конфигурация cargo для этой workspace.
+# crates.io через git-CLI (обход бага schannel SEC_E_NO_CREDENTIALS).
+[net]
+git-fetch-with-cli = true
+
+[registries.crates-io]
+protocol = "git"

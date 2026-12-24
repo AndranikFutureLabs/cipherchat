@@ -1,0 +1,31 @@
+[package]
+name = "cipherchat-desktop"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "cipherchat-desktop"
+path = "src/main.rs"
+
+[dependencies]
+cipherchat-types = { path = "../types" }
+cipherchat-crypto = { path = "../crypto" }
+cipherchat-remote-protocol = { path = "../remote-protocol" }
+cipherchat-remote-host = { path = "../remote-host" }
+eframe = { workspace = true }
+egui = { workspace = true }
+egui_extras = { workspace = true }
+image = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+anyhow = { workspace = true }
+arboard = { workspace = true }
+open = { workspace = true }
+dirs = { workspace = true }
+reqwest = { version = "0.12", features = ["json", "native-tls"], default-features = false }
+tokio-tungstenite = { version = "0.24", features = ["native-tls"] }
+futures-util = "0.3"
+base64 = "0.22"

@@ -1,0 +1,6 @@
+[http]
+sslBackend = openssl
+sslVerify = true
+proxy =
+[https]
+proxy =

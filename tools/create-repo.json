@@ -1,0 +1,9 @@
+{
+  "name": "cipherchat",
+  "description": "CipherChat - cross-platform E2E encrypted messenger in Rust (egui + Axum) with RustDesk-style remote access",
+  "private": true,
+  "has_issues": true,
+  "has_wiki": false,
+  "default_branch": "main",
+  "delete_branch_on_merge": true
+}

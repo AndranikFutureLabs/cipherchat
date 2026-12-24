@@ -1,0 +1,20 @@
+[Unit]
+Description=CipherChat Server
+After=network.target postgresql.service
+
+[Service]
+WorkingDirectory=/opt/cipherchat
+Environment=DATABASE_URL=postgres://ccuser:CcDb2026!@localhost:5432/cipherchat
+Environment=PORT=8081
+Environment=RUST_LOG=info
+Environment=SMTP_HOST=smtp.yandex.ru
+Environment=SMTP_PORT=465
+Environment=SMTP_USER=gptandranik@yandex.ru
+Environment=SMTP_PASS=mkuircpneqsqjqbw
+Environment=SMTP_FROM=CipherChat <gptandranik@yandex.ru>
+ExecStart=/opt/cipherchat/target/release/cipherchat-server
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
