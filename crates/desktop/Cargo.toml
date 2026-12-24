@@ -21,10 +21,11 @@ winit = { version = "0.29", features = ["android-native-activity"] }
 package = "ru.cipherchat.app"
 apk_name = "CipherChat"
 apk_version_code = 1
+resources = "res"
 
 [package.metadata.android.application]
 label = "CipherChat"
-icon = "icon-android.png"
+icon = "@mipmap/ic_launcher"
 
 [package.metadata.android.application.activity]
 orientation = "portrait"
