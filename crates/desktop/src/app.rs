@@ -71,6 +71,12 @@ pub struct App {
     // ai studio
     pub ai: crate::ai::AiStudio,
 
+    // E2E: ключ собеседника для текущего direct-чата, мой публичный, мой id
+    pub chat_peer_key: Option<String>,
+    pub chat_is_direct: bool,
+    pub my_pub: String,
+    pub me_id: Option<Uuid>,
+
     // calls
     pub call_pc: Option<Arc<webrtc::peer_connection::RTCPeerConnection>>,
     pub call_peer: Option<Uuid>,
@@ -111,10 +117,15 @@ impl App {
             if let Some(dir) = path.parent() {
                 std::fs::create_dir_all(dir).ok();
             }
+            let secret_b64 = {
+                use base64::Engine as _;
+                base64::engine::general_purpose::STANDARD.encode(self.secret.to_bytes())
+            };
             let s = serde_json::json!({
                 "base": self.api.base,
                 "token": self.api.token.read().unwrap().clone(),
                 "refresh": self.api.refresh_token.read().unwrap().clone(),
+                "secret": secret_b64,
             });
             std::fs::write(path, s.to_string()).ok();
         }
@@ -133,6 +144,18 @@ impl App {
         if let Some(r) = v["refresh"].as_str() {
             *self.api.refresh_token.write().unwrap() = Some(r.to_string());
         }
+        // E2E-ключ: восстанавливаем или создаём
+        if let Some(sec) = v["secret"].as_str() {
+            if let Ok(b) = {
+                use base64::Engine as _;
+                base64::engine::general_purpose::STANDARD.decode(sec)
+            } {
+                if let Ok(arr) = <[u8; 32]>::try_from(b.as_slice()) {
+                    self.secret = cipherchat_crypto::SecretKey::from_bytes(&arr);
+                }
+            }
+        }
+        self.my_pub = self.secret.public_b64();
         true
     }
 
@@ -176,6 +199,10 @@ impl App {
             remote_clipboard_text: String::new(),
             remote_status: String::new(),
             ai: Default::default(),
+            chat_peer_key: None,
+            chat_is_direct: false,
+            my_pub: String::new(),
+            me_id: None,
             call_pc: None,
             call_peer: None,
             call_status: String::new(),
@@ -186,6 +213,7 @@ impl App {
             dc_rx: None,
             audio: None,
         };
+        app.my_pub = app.secret.public_b64();
         // Восстановление сессии между запусками.
         if app.load_session() {
             app.screen = Screen::Chats;
@@ -264,7 +292,28 @@ impl App {
                 self.status.clear();
                 self.screen = Screen::Chats;
                 self.save_session();
+                // Публикуем E2E-публичный ключ.
+                let api = self.clone_api();
+                let pk = self.secret.public_b64();
+                self.my_pub = pk.clone();
+                self.rt.spawn(async move {
+                    let _ = api.publish_key(&pk).await;
+                });
+                // Свой id (для расшифровки своих сообщений).
+                let api = self.clone_api();
+                let tx = self.ui_events_tx.clone();
+                self.rt.spawn(async move {
+                    if let Ok(me) = api.me().await {
+                        let _ = tx.send(format!("ok:me_id:{}", me.id));
+                    }
+                });
                 self.reload_chats();
+            }
+            "me_id" => {
+                self.me_id = Uuid::parse_str(data).ok();
+            }
+            "peer_key" => {
+                self.chat_peer_key = Some(data.to_string());
             }
             "chats" => {
                 if let Ok(list) = serde_json::from_str::<Vec<Chat>>(data) {
@@ -614,6 +663,9 @@ impl App {
     fn open_chat(&mut self, id: Uuid) {
         self.screen = Screen::Chat(id);
         self.messages.clear();
+        self.chat_peer_key = None;
+        self.chat_is_direct = self.chats.iter()
+            .find(|c| c.id == id).map(|c| c.chat_type == "direct").unwrap_or(false);
         self.connect_ws();
         let api = self.clone_api();
         let tx = self.ui_events_tx.clone();
@@ -622,6 +674,21 @@ impl App {
                 .map(|l| format!("ok:messages:{}", serde_json::to_string(&l).unwrap_or_default()));
             let _ = tx.send(r.unwrap_or_else(|e| format!("err:{e}")));
         });
+        // Для direct: достаём публичный ключ собеседника.
+        if self.chat_is_direct {
+            let api = self.clone_api();
+            let me_id = self.me_id;
+            let tx = self.ui_events_tx.clone();
+            self.rt.spawn(async move {
+                if let Ok(parts) = api.participants(id).await {
+                    if let Some(peer) = parts.iter().find(|p| Some(p.id) != me_id) {
+                        if let Ok(Some(pk)) = api.public_key(peer.id).await {
+                            let _ = tx.send(format!("ok:peer_key:{pk}"));
+                        }
+                    }
+                }
+            });
+        }
     }
 
     fn connect_ws(&mut self) {
@@ -1116,12 +1183,22 @@ impl App {
                 let enter = input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 if ((send_btn.clicked() || enter) && !self.input.is_empty()) {
                     let text = std::mem::take(&mut self.input);
+                    // E2E для direct-чатов: шифруем ключом собеседника.
+                    let content = if self.chat_is_direct {
+                        match (self.chat_peer_key.as_ref(), self.me_id) {
+                            (Some(pk), _) => self.secret.encrypt_b64(pk, text.as_bytes())
+                                .unwrap_or(text.clone()),
+                            _ => text.clone(), // ключ не получен — fallback
+                        }
+                    } else {
+                        text.clone()
+                    };
                     let ev = serde_json::json!({
                         "type": "message:new",
                         "payload": {
                             "chatId": chat_id,
                             "clientMsgId": Uuid::new_v4().to_string(),
-                            "encryptedContent": text,
+                            "encryptedContent": content,
                         }
                     });
                     if let Some(ws) = &self.ws_out {
@@ -1135,7 +1212,22 @@ impl App {
         egui::CentralPanel::default().show(ctx, |ui| {
             egui::ScrollArea::vertical().stick_to_bottom(true).show(ui, |ui| {
                 for m in &self.messages {
-                    let text = m.encryptedContent.clone().unwrap_or_default();
+                    // E2E-расшифровка: своё — своим публичным, чужое — ключом собеседника.
+                    let raw = m.encryptedContent.clone().unwrap_or_default();
+                    let text = if raw.is_empty() { raw } else {
+                        let author = m.authorId;
+                        let key_b64 = if author.is_some() && self.me_id == author {
+                            Some(self.my_pub.clone())
+                        } else {
+                            self.chat_peer_key.clone()
+                        };
+                        match key_b64 {
+                            Some(k) => self.secret.decrypt_b64(&k, &raw)
+                                .map(|b| String::from_utf8_lossy(&b).to_string())
+                                .unwrap_or_else(|_| raw),
+                            None => raw,
+                        }
+                    };
                     let body = if m.deleted {
                         RichText::new("сообщение удалено").weak().italics()
                     } else if m.edited {

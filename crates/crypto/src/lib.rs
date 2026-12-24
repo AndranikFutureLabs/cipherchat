@@ -32,6 +32,16 @@ impl SecretKey {
         Self(StaticSecret::random_from_rng(OsRng))
     }
 
+    /// 32 байта для сохранения на диск (между запусками клиента).
+    pub fn to_bytes(&self) -> [u8; 32] {
+        self.0.to_bytes()
+    }
+
+    /// Восстановить из сохранённых байт.
+    pub fn from_bytes(bytes: &[u8; 32]) -> Self {
+        Self(StaticSecret::from(*bytes))
+    }
+
     pub fn public(&self) -> PublicKey {
         PublicKey::from(&self.0)
     }
@@ -44,6 +54,20 @@ impl SecretKey {
     /// ECDH → общий секрет.
     fn shared_secret(&self, peer: &PublicKey) -> [u8; 32] {
         self.0.diffie_hellman(peer).to_bytes()
+    }
+
+    /// Шифрование по публичному ключу собеседника в base64.
+    pub fn encrypt_b64(&self, peer_public_b64: &str, plaintext: &[u8]) -> Result<String, CryptoError> {
+        let bytes = B64.decode(peer_public_b64).map_err(|_| CryptoError::BadBase64)?;
+        let arr: [u8; 32] = bytes.try_into().map_err(|_| CryptoError::BadBase64)?;
+        Ok(self.encrypt(&PublicKey::from(arr), plaintext))
+    }
+
+    /// Расшифровка по публичному ключу отправителя в base64.
+    pub fn decrypt_b64(&self, peer_public_b64: &str, blob: &str) -> Result<Vec<u8>, CryptoError> {
+        let bytes = B64.decode(peer_public_b64).map_err(|_| CryptoError::BadBase64)?;
+        let arr: [u8; 32] = bytes.try_into().map_err(|_| CryptoError::BadBase64)?;
+        self.decrypt(&PublicKey::from(arr), blob)
     }
 
     /// Шифрование сообщения для получателя.

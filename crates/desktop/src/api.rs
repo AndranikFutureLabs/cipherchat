@@ -177,6 +177,18 @@ impl Api {
         let v = self.get(&format!("/keys/{user_id}")).await?;
         Ok(v["publicKey"].as_str().map(String::from))
     }
+
+    /// POST /keys — опубликовать свой публичный ключ.
+    pub async fn publish_key(&self, public_key: &str) -> Result<()> {
+        self.post("/keys", &json!({ "public_key": public_key }), true).await?;
+        Ok(())
+    }
+
+    /// GET /chats/:chat_id/participants — участники (id, имя, роль).
+    pub async fn participants(&self, chat_id: Uuid) -> Result<Vec<User>> {
+        let v = self.get(&format!("/chats/{chat_id}/participants")).await?;
+        Ok(serde_json::from_value(v)?)
+    }
 }
 
 fn urlencode(s: &str) -> String {
