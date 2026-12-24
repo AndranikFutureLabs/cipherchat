@@ -48,6 +48,14 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Build release
         run: cargo build --release -p cipherchat-desktop
+      - name: Build NSIS installer
+        shell: pwsh
+        run: |
+          choco install nsis -y --no-progress
+          Copy-Item installer.nsi target/release/
+          Copy-Item target/release/cipherchat-desktop.exe target/release/ -ErrorAction SilentlyContinue
+          & "C:\Program Files (x86)\NSIS\makensis.exe" target/release/installer.nsi
+          Move-Item target/release/CipherChat-Setup.exe CipherChat-v${{ github.ref_name }}-setup.exe
       - name: Bundle (zip)
         shell: pwsh
         run: |
@@ -55,7 +63,9 @@ jobs:
             -DestinationPath CipherChat-${{ github.ref_name }}-windows-x64.zip
       - uses: softprops/action-gh-release@v2
         with:
-          files: CipherChat-*-windows-x64.zip
+          files: |
+            CipherChat-*-windows-x64.zip
+            CipherChat-v*-setup.exe
 
   build-linux:
     needs: check
