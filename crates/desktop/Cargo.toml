@@ -3,9 +3,14 @@ name = "cipherchat-desktop"
 version.workspace = true
 edition.workspace = true
 
+build = "build.rs"
+
 [[bin]]
 name = "cipherchat-desktop"
 path = "src/main.rs"
+
+[build-dependencies]
+winresource = "0.1"
 
 [target.'cfg(target_os = "android")'.dependencies]
 android-activity = { version = "0.5", features = ["native-activity"] }
@@ -19,6 +24,7 @@ apk_version_code = 1
 
 [package.metadata.android.application]
 label = "CipherChat"
+icon = "icon-android.png"
 
 [package.metadata.android.application.activity]
 orientation = "portrait"
