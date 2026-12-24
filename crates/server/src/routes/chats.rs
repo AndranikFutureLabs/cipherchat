@@ -90,22 +90,37 @@ async fn add_member(state: &AppState, chat_id: Uuid, user_id: Uuid, role: &str) 
         .execute(&*state.pool).await.ok();
 }
 
-/// GET /chats — мои чаты.
+/// GET /chats — мои чаты (для direct имя = имя собеседника с точки зрения зрителя).
 pub async fn list_chats(auth: AuthUser, State(state): State<AppState>) -> impl IntoResponse {
     let rows = sqlx::query(
         "SELECT c.id, c.type, c.name, c.avatar_url, c.discussion_chat_id, c.updated_at, cp.role
          FROM chats c JOIN chat_participants cp ON cp.chat_id = c.id
          WHERE cp.user_id = $1 ORDER BY c.updated_at DESC")
         .bind(auth.user_id).fetch_all(&*state.pool).await.unwrap();
-    Json(json!(rows.iter().map(|r| json!({
-        "id": r.get::<Uuid, _>("id"),
-        "type": r.get::<String, _>("type"),
-        "title": r.get::<Option<String>, _>("name"),
-        "avatarUrl": r.get::<Option<String>, _>("avatar_url"),
-        "discussionChatId": r.get::<Option<Uuid>, _>("discussion_chat_id"),
-        "updatedAt": r.get::<i64, _>("updated_at"),
-        "role": r.get::<Option<String>, _>("role"),
-    })).collect::<Vec<_>>()))
+    let mut out = Vec::with_capacity(rows.len());
+    for r in &rows {
+        let mut title = r.get::<Option<String>, _>("name");
+        // direct: подставляем имя собеседника для текущего пользователя.
+        if r.get::<String, _>("type") == "direct" {
+            title = sqlx::query(
+                "SELECT u.display_name FROM chat_participants cp
+                 JOIN users u ON u.id = cp.user_id
+                 WHERE cp.chat_id = $1 AND cp.user_id <> $2 LIMIT 1")
+                .bind(r.get::<Uuid, _>("id")).bind(auth.user_id)
+                .fetch_optional(&*state.pool).await.unwrap()
+                .and_then(|p| p.try_get::<String, _>(0).ok());
+        }
+        out.push(json!({
+            "id": r.get::<Uuid, _>("id"),
+            "type": r.get::<String, _>("type"),
+            "title": title,
+            "avatarUrl": r.get::<Option<String>, _>("avatar_url"),
+            "discussionChatId": r.get::<Option<Uuid>, _>("discussion_chat_id"),
+            "updatedAt": r.get::<i64, _>("updated_at"),
+            "role": r.get::<Option<String>, _>("role"),
+        }));
+    }
+    Json(out)
 }
 
 /// POST /chats/:chat_id/join — подписка на канал/группу (+авто на обсуждения).
