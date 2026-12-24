@@ -1,6 +1,7 @@
-//! Библиотека клиента: REST API, WS, приложение, remote-доступ, AI Studio.
+//! Библиотека клиента: REST API, WS, приложение, remote-доступ, AI Studio, звонки.
 pub mod ai;
 pub mod api;
 pub mod app;
+pub mod call;
 pub mod remote;
 pub mod ws;

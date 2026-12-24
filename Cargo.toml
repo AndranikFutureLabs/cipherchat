@@ -38,6 +38,9 @@ x25519-dalek = { version = "2", features = ["static_secrets"] }
 aes-gcm = "0.10"
 hkdf = "0.12"
 sha2 = "0.10"
+# Calls
+webrtc = "0.9"
+cpal = "0.15"
 # Remote access
 postcard = { version = "1", features = ["alloc"] }
 scrap = "0.5"
@@ -59,3 +62,8 @@ dirs = "5"
 opt-level = 3
 lto = "thin"
 strip = true
+
+# ring + MSVC /Z7 вызывает D8050 в dev-профиле — собираем без debug-инфы.
+[profile.dev.package.ring]
+debug = false
+opt-level = 2

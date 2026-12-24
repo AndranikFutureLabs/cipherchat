@@ -2,6 +2,7 @@
 
 use egui::{Color32, RichText, TextureHandle};
 use serde_json::json;
+use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::api::{Api, Chat, Message};
@@ -18,6 +19,7 @@ pub enum Screen {
     Chat(Uuid),
     Remote,
     Ai,
+    Call(Uuid),
 }
 
 pub struct App {
@@ -65,6 +67,14 @@ pub struct App {
 
     // ai studio
     pub ai: crate::ai::AiStudio,
+
+    // calls
+    pub call_pc: Option<Arc<webrtc::peer_connection::RTCPeerConnection>>,
+    pub call_peer: Option<Uuid>,
+    pub call_status: String,
+    pub incoming_call: Option<Uuid>,
+    pub incoming_offer: Option<String>,
+    pub call_tx: Option<tokio::sync::mpsc::UnboundedSender<String>>,
 }
 
 type Tx = std::sync::mpsc::Sender<String>;
@@ -120,6 +130,12 @@ impl App {
             remote_clipboard_text: String::new(),
             remote_status: String::new(),
             ai: Default::default(),
+            call_pc: None,
+            call_peer: None,
+            call_status: String::new(),
+            incoming_call: None,
+            incoming_offer: None,
+            call_tx: None,
         }
     }
 
@@ -158,6 +174,7 @@ impl eframe::App for App {
                     });
                 }
             }
+            Screen::Call(peer) => self.ui_call(ctx, peer),
         }
     }
 }
@@ -238,6 +255,10 @@ impl App {
         let ev_type = v["type"].as_str().unwrap_or("");
         if ev_type.starts_with("remote:") {
             self.handle_remote_event(&v);
+            return;
+        }
+        if ev_type.starts_with("call:") {
+            self.handle_call_event(&v);
             return;
         }
         match ev_type {
@@ -730,6 +751,174 @@ impl App {
                 ui.label(RichText::new(&self.remote_status).small().weak());
             }
         });
+    }
+
+    // ── Звонки (WebRTC) ─────────────────────────────────────────
+    fn ensure_call_transport(&mut self) -> std::sync::mpsc::Sender<String> {
+        self.connect_ws();
+        self.remote_tx.clone().expect("WS transport")
+    }
+
+    fn handle_call_event(&mut self, v: &serde_json::Value) {
+        let from = v["payload"]["fromUserId"]
+            .as_str().and_then(|s| Uuid::parse_str(s).ok());
+        let sdp = v["payload"]["sdp"].as_str().unwrap_or("");
+        let cand = v["payload"]["candidate"].as_str().unwrap_or("");
+        match v["type"].as_str().unwrap_or("") {
+            "call:offer" => {
+                // Входящий звонок: сохраняем offer, показываем приглашение.
+                if let Some(from) = from {
+                    self.incoming_call = Some(from);
+                    self.incoming_offer = Some(sdp.to_string());
+                    self.call_status = "Входящий звонок…".into();
+                }
+            }
+            "call:answer" => {
+                // Вызываемая сторона ответила.
+                let pc = self.call_pc.clone();
+                let sdp = sdp.to_string();
+                if let Some(pc) = pc {
+                    let tx = self.ui_events_tx.clone();
+                    self.rt.spawn(async move {
+                        let r: Result<String, anyhow::Error> = crate::call::apply_answer(&pc, &sdp).await
+                            .map(|_| "ok:call_answered:".to_string());
+                        let _ = tx.send(r.unwrap_or_else(|e| format!("err:call: {e}")));
+                    });
+                }
+            }
+            "call:ice" => {
+                if let Some(pc) = self.call_pc.clone() {
+                    if !cand.is_empty() {
+                        let cand = cand.to_string();
+                        self.rt.spawn(async move {
+                            let _ = crate::call::add_ice(&pc, &cand).await;
+                        });
+                    }
+                }
+            }
+            "call:end" => {
+                self.call_pc = None;
+                self.call_peer = None;
+                self.incoming_call = None;
+                self.call_status = "Звонок завершён".into();
+            }
+            _ => {}
+        }
+        if let Some(f) = from {
+            let _ = f;
+        }
+    }
+
+    fn start_outgoing_call(&mut self, peer: Uuid) {
+        let tx = self.ensure_call_transport();
+        self.call_peer = Some(peer);
+        self.call_status = "Звоним…".into();
+        self.screen = Screen::Call(peer);
+        self.rt.spawn(async move {
+            let r: Result<String, anyhow::Error> = async {
+                let pc = crate::call::new_peer_connection().await?;
+                let sdp = crate::call::create_offer(&pc).await?;
+                crate::call::signal(&tx, "call:offer", peer, &sdp);
+                Ok("call_offered".to_string())
+            }.await;
+            let _ = tx.send(match r {
+                Ok(m) => format!("ok:{m}:"),
+                Err(e) => format!("err:call: {e}"),
+            });
+        });
+    }
+
+    fn accept_incoming_call(&mut self) {
+        let Some(peer) = self.incoming_call.take() else { return };
+        let offer_sdp = self.incoming_offer.take();
+        let tx = self.ensure_call_transport();
+        self.call_peer = Some(peer);
+        self.screen = Screen::Call(peer);
+        self.call_status = "Соединяем…".into();
+        self.rt.spawn(async move {
+            let r = async {
+                let pc = crate::call::new_peer_connection().await?;
+                let Some(offer) = offer_sdp else {
+                    anyhow::bail!("нет offer");
+                };
+                let answer = crate::call::accept_offer(&pc, &offer).await?;
+                crate::call::signal(&tx, "call:answer", peer, &answer);
+                Ok("call_accepted".to_string())
+            }.await;
+            let _ = tx.send(match r {
+                Ok(m) => format!("ok:{m}:"),
+                Err(e) => format!("err:call: {e}"),
+            });
+        });
+    }
+
+    fn hangup_call(&mut self) {
+        if let (Some(tx), Some(peer)) = (self.remote_tx.clone(), self.call_peer) {
+            crate::call::signal(&tx, "call:end", peer, "");
+        }
+        self.call_pc = None;
+        self.call_peer = None;
+        self.call_status = "Звонок завершён".into();
+    }
+
+    fn ui_call(&mut self, ctx: &egui::Context, peer: Uuid) {
+        egui::TopBottomPanel::top("call_top").show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                if ui.button("←").clicked() {
+                    self.screen = Screen::Chats;
+                }
+                ui.label(RichText::new("📞 Звонок").size(18.0).strong());
+            });
+        });
+        egui::CentralPanel::default().show(ctx, |ui| {
+            ui.vertical_centered(|ui| {
+                if self.call_pc.is_none() && self.incoming_call.is_none() {
+                    ui.add_space(20.0);
+                    ui.horizontal(|ui| {
+                        ui.label("Peer (user id):");
+                        ui.add(egui::TextEdit::singleline(&mut self.remote_target_str)
+                            .hint_text("user id").desired_width(300.0));
+                    });
+                    if ui.add_enabled(
+                        self.remote_target_str.trim().parse::<Uuid>().is_ok(),
+                        egui::Button::new("📞 Позвонить"),
+                    ).clicked()
+                    {
+                        self.connect_ws();
+                        if let Ok(t) = self.remote_target_str.trim().parse::<Uuid>() {
+                            self.start_outgoing_call(t);
+                        }
+                    }
+                    ui.add_space(20.0);
+                }
+                ui.label(RichText::new(format!("👤 {}", peer)).size(16.0));
+                ui.add_space(16.0);
+                ui.label(RichText::new(&self.call_status).size(20.0));
+                ui.add_space(24.0);
+                if ui.button("📵 Завершить").clicked() {
+                    self.hangup_call();
+                    self.screen = Screen::Chats;
+                }
+            });
+        });
+        // Входящий звонок — модальное приглашение.
+        if self.incoming_call.is_some() && self.call_pc.is_none() {
+            egui::Window::new("📞 Входящий звонок").collapsible(false).show(ctx, |ui| {
+                ui.label(format!("От: {}", self.incoming_call.unwrap()));
+                ui.horizontal(|ui| {
+                    if ui.button("✅ Принять").clicked() {
+                        self.accept_incoming_call();
+                    }
+                    if ui.button("❌ Отклонить").clicked() {
+                        if let (Some(tx), Some(p)) = (self.remote_tx.clone(), self.incoming_call) {
+                            crate::call::signal(&tx, "call:end", p, "");
+                        }
+                        self.incoming_call = None;
+                        self.call_status = String::new();
+                    }
+                });
+            });
+        }
     }
 
     // ── Chat ────────────────────────────────────────────────────
