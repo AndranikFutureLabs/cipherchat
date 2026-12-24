@@ -40,6 +40,8 @@ pub struct App {
     // chats
     pub chats: Vec<Chat>,
     pub new_chat_title: String,
+    pub search_query: String,
+    pub search_results: Vec<crate::api::User>,
 
     // chat
     pub messages: Vec<Message>,
@@ -100,6 +102,8 @@ impl App {
             busy: false,
             chats: Vec::new(),
             new_chat_title: String::new(),
+            search_query: String::new(),
+            search_results: Vec::new(),
             messages: Vec::new(),
             input: String::new(),
             ws_out: None,
@@ -197,6 +201,14 @@ impl App {
                 }
             }
             "chat_created" => {
+                self.reload_chats();
+            }
+            "search" => {
+                if let Ok(list) = serde_json::from_str::<Vec<crate::api::User>>(data) {
+                    self.search_results = list;
+                }
+            }
+            "direct_created" => {
                 self.reload_chats();
             }
             "ai_result" => {
@@ -406,6 +418,49 @@ impl App {
             });
         });
         egui::CentralPanel::default().show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.label("🔍 Поиск людей:");
+                if ui.add(egui::TextEdit::singleline(&mut self.search_query)
+                    .hint_text("имя или @username").desired_width(200.0)).lost_focus()
+                    && !self.search_query.is_empty()
+                {
+                    let api = self.clone_api();
+                    let q = self.search_query.clone();
+                    let tx = self.ui_events_tx.clone();
+                    self.rt.spawn(async move {
+                        let r = api.search_users(&q).await
+                            .map(|l| format!("ok:search:{}", serde_json::to_string(&l).unwrap_or_default()));
+                        let _ = tx.send(r.unwrap_or_else(|e| format!("err:{e}")));
+                    });
+                }
+                if ui.button("Найти").clicked() && !self.search_query.is_empty() {
+                    let api = self.clone_api();
+                    let q = self.search_query.clone();
+                    let tx = self.ui_events_tx.clone();
+                    self.rt.spawn(async move {
+                        let r = api.search_users(&q).await
+                            .map(|l| format!("ok:search:{}", serde_json::to_string(&l).unwrap_or_default()));
+                        let _ = tx.send(r.unwrap_or_else(|e| format!("err:{e}")));
+                    });
+                }
+            });
+            for u in self.search_results.clone() {
+                ui.horizontal(|ui| {
+                    let name = u.displayName.clone().unwrap_or_else(|| u.id.to_string()[..8].into());
+                    ui.label(RichText::new(format!("👤 {name}")));
+                    if ui.small_button("💬 Диалог").clicked() {
+                        let api = self.clone_api();
+                        let peer = u.id;
+                        let tx = self.ui_events_tx.clone();
+                        self.rt.spawn(async move {
+                            let r = api.create_direct(peer).await
+                                .map(|c| format!("ok:direct_created:{}", c.id));
+                            let _ = tx.send(r.unwrap_or_else(|e| format!("err:{e}")));
+                        });
+                    }
+                });
+            }
+            ui.separator();
             egui::ScrollArea::vertical().show(ui, |ui| {
                 for chat in self.chats.clone() {
                     let title = chat.title.clone().unwrap_or_else(|| "Без названия".into());

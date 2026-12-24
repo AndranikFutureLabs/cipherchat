@@ -132,7 +132,19 @@ impl Api {
         Ok(serde_json::from_value(v)?)
     }
 
-    /// POST /chats
+    /// GET /users/search?q=
+    pub async fn search_users(&self, q: &str) -> Result<Vec<User>> {
+        let v = self.get(&format!("/users/search?q={}", urlencode(q))).await?;
+        Ok(serde_json::from_value(v)?)
+    }
+
+    /// POST /chats — direct-диалог с peer_id.
+    pub async fn create_direct(&self, peer_id: Uuid) -> Result<Chat> {
+        let v = self.post("/chats", &json!({"type": "direct", "peer_id": peer_id}), true).await?;
+        Ok(serde_json::from_value(v)?)
+    }
+
+    /// POST /chats — создать канал/группу.
     pub async fn create_chat(&self, chat_type: &str, title: &str) -> Result<Chat> {
         let v = self.post("/chats", &json!({"type": chat_type, "title": title}), true).await?;
         Ok(serde_json::from_value(v)?)
@@ -149,4 +161,15 @@ impl Api {
         let v = self.get(&format!("/keys/{user_id}")).await?;
         Ok(v["publicKey"].as_str().map(String::from))
     }
+}
+
+fn urlencode(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(b as char),
+            other => out.push_str(&format!("%{:02X}", other)),
+        }
+    }
+    out
 }

@@ -58,8 +58,17 @@ pub struct CreateChatReq {
 pub async fn create_chat(auth: AuthUser, State(state): State<AppState>, Json(req): Json<CreateChatReq>) -> impl IntoResponse {
     let chat_id = Uuid::new_v4();
     let n = now_ms();
+    // Для direct-диалога имя = имя собеседника.
+    let mut title = if req.chat_type == "direct" { None } else { req.title.clone() };
+    if req.chat_type == "direct" {
+        if let Some(peer) = req.peer_id {
+            title = sqlx::query("SELECT display_name FROM users WHERE id = $1")
+                .bind(peer).fetch_optional(&*state.pool).await.ok()
+                .and_then(|r| r.and_then(|r| r.try_get::<String, _>(0).ok()));
+        }
+    }
     sqlx::query("INSERT INTO chats (id, type, name, created_at, updated_at) VALUES ($1, $2, $3, $4, $4)")
-        .bind(chat_id).bind(&req.chat_type).bind(&req.title).bind(n)
+        .bind(chat_id).bind(&req.chat_type).bind(&title).bind(n)
         .execute(&*state.pool).await.expect("insert chat");
     // Создатель — owner.
     add_member(&state, chat_id, auth.user_id, "owner").await;
@@ -72,7 +81,7 @@ pub async fn create_chat(auth: AuthUser, State(state): State<AppState>, Json(req
             add_member(&state, chat_id, *m, "member").await;
         }
     }
-    Json(json!({ "id": chat_id, "type": req.chat_type, "title": req.title }))
+    Json(json!({ "id": chat_id, "type": req.chat_type, "title": title }))
 }
 
 async fn add_member(state: &AppState, chat_id: Uuid, user_id: Uuid, role: &str) {
