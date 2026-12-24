@@ -164,7 +164,7 @@ impl App {
         let (tx, rx) = std::sync::mpsc::channel();
         let mut app = Self {
             rt,
-            api: Api::new("http://45.92.160.75:8081"),
+            api: Api::new("https://cipherchat.ru"),
             screen: Screen::Auth,
             secret: SecretKey::generate(),
             email: String::new(),
@@ -218,6 +218,16 @@ impl App {
         if app.load_session() {
             app.screen = Screen::Chats;
             app.reload_chats();
+        }
+        // Fallback: если основной (TLS-домен) недоступен из этой сети — IP.
+        {
+            let api = Api::new(&app.api.base);
+            let tx = app.ui_events_tx.clone();
+            app.rt.spawn(async move {
+                if api.health().await.is_err() {
+                    let _ = tx.send("ok:fallback_ip:".into());
+                }
+            });
         }
         app
     }
@@ -311,6 +321,24 @@ impl App {
             }
             "me_id" => {
                 self.me_id = Uuid::parse_str(data).ok();
+            }
+            "fallback_ip" => {
+                // TLS-домен недоступен из этой сети — переключаемся на HTTP IP.
+                let fallback = Api::new("http://45.92.160.75:8081");
+                let tx = self.ui_events_tx.clone();
+                self.rt.spawn(async move {
+                    if fallback.health().await.is_ok() {
+                        let _ = tx.send("ok:fallback_ok:".into());
+                    }
+                });
+            }
+            "fallback_ok" => {
+                if self.api.base != "http://45.92.160.75:8081" {
+                    self.api = Api::new("http://45.92.160.75:8081");
+                    self.save_session();
+                    self.status = "Домен недоступен, подключено к 45.92.160.75".into();
+                    self.reload_chats();
+                }
             }
             "peer_key" => {
                 self.chat_peer_key = Some(data.to_string());

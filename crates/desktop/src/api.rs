@@ -70,6 +70,14 @@ impl Api {
         anyhow::bail!("{msg}");
     }
 
+    /// GET /health
+    pub async fn health(&self) -> Result<()> {
+        let mut req = self.http.get(format!("{}/health", self.base));
+        req = req.timeout(std::time::Duration::from_secs(10));
+        let _ = req.send().await?.error_for_status()?;
+        Ok(())
+    }
+
     async fn get(&self, path: &str) -> Result<Value> {
         let mut req = self.http.get(format!("{}{path}", self.base));
         if let Some(t) = self.auth() {
