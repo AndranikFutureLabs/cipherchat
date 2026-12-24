@@ -13,8 +13,21 @@ pub async fn send_code_email(config: &Config, to: &str, code: &str, purpose: &st
     use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 
     let host = config.smtp_host.clone().unwrap();
+    // From: псевдоним "CipherChat" + реальный адрес (Яндекс требует совпадения логина).
+    let raw_from = &config.smtp_from;
+    let email_part = raw_from
+        .trim()
+        .trim_start_matches(|c| c != '<')
+        .trim() // содержимое <…> либо весь адрес
+        .trim_matches('<')
+        .to_string();
+    let email_part = email_part.split('>').next().unwrap_or(&email_part).trim().to_string();
+    let mailbox = lettre::message::Mailbox::new(
+        Some("CipherChat".to_string()),
+        email_part.parse().map_err(|e| anyhow::anyhow!("bad from addr '{email_part}': {e}"))?,
+    );
     let email = Message::builder()
-        .from(config.smtp_from.parse()?)
+        .from(mailbox)
         .to(to.parse()?)
         .subject("CipherChat — код входа")
         .body(format!("Ваш код: {code}\n\nДействует {} минут.", config.code_expire_minutes))?;
