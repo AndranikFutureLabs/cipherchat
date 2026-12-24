@@ -32,7 +32,7 @@ anyhow = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
-lettre = { version = "0.11", default-features = false, features = ["tokio1-native-tls", "smtp-transport", "builder"] }
+lettre = { version = "0.11", default-features = false, features = ["tokio1-native-tls", "native-tls", "smtp-transport", "builder"] }
 # E2E crypto
 x25519-dalek = { version = "2", features = ["static_secrets"] }
 aes-gcm = "0.10"

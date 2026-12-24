@@ -24,7 +24,10 @@ pub async fn send_code_email(config: &Config, to: &str, code: &str, purpose: &st
     // 587 = STARTTLS; другой порт = неявная TLS-обёртка (465 напрямую или socat-прокси).
     use lettre::transport::smtp::client::Tls;
     use lettre::transport::smtp::client::TlsParameters;
-    let tls_params = TlsParameters::new(host.clone())?;
+    // TLS-имя сертификата может отличаться от адреса подключения (IP-прокси):
+    // TCP идём на smtp_host, TLS проверяем/предъявляем как smtp.yandex.ru.
+    let tls_name = std::env::var("SMTP_TLS_NAME").unwrap_or_else(|_| host.clone());
+    let tls_params = TlsParameters::new(tls_name.clone())?;
     let (port, tls) = if config.smtp_port == 587 {
         (587u16, Tls::Required(tls_params))
     } else {
