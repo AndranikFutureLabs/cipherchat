@@ -102,10 +102,44 @@ async fn api_post(api: &Api, path: &str, body: &serde_json::Value) -> anyhow::Re
 }
 
 impl App {
+    fn session_path() -> Option<std::path::PathBuf> {
+        dirs::config_dir().map(|d| d.join("cipherchat").join("session.json"))
+    }
+
+    fn save_session(&self) {
+        if let Some(path) = Self::session_path() {
+            if let Some(dir) = path.parent() {
+                std::fs::create_dir_all(dir).ok();
+            }
+            let s = serde_json::json!({
+                "base": self.api.base,
+                "token": self.api.token.read().unwrap().clone(),
+                "refresh": self.api.refresh_token.read().unwrap().clone(),
+            });
+            std::fs::write(path, s.to_string()).ok();
+        }
+    }
+
+    fn load_session(&mut self) -> bool {
+        let Some(path) = Self::session_path() else { return false };
+        let Ok(txt) = std::fs::read_to_string(path) else { return false };
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(&txt) else { return false };
+        let (Some(base), Some(token)) = (
+            v["base"].as_str().map(String::from),
+            v["token"].as_str().map(String::from),
+        ) else { return false };
+        self.api = Api::new(&base);
+        *self.api.token.write().unwrap() = Some(token);
+        if let Some(r) = v["refresh"].as_str() {
+            *self.api.refresh_token.write().unwrap() = Some(r.to_string());
+        }
+        true
+    }
+
     pub fn new() -> Self {
         let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
         let (tx, rx) = std::sync::mpsc::channel();
-        Self {
+        let mut app = Self {
             rt,
             api: Api::new("http://45.92.160.75:8081"),
             screen: Screen::Auth,
@@ -151,7 +185,13 @@ impl App {
             dc: None,
             dc_rx: None,
             audio: None,
+        };
+        // Восстановление сессии между запусками.
+        if app.load_session() {
+            app.screen = Screen::Chats;
+            app.reload_chats();
         }
+        app
     }
 
     fn clone_api(&self) -> Api {
@@ -223,6 +263,7 @@ impl App {
             "authed" => {
                 self.status.clear();
                 self.screen = Screen::Chats;
+                self.save_session();
                 self.reload_chats();
             }
             "chats" => {
