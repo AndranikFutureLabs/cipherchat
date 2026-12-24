@@ -2,6 +2,7 @@
 pub mod ai;
 pub mod api;
 pub mod app;
+pub mod audio;
 pub mod call;
 pub mod remote;
 pub mod ws;

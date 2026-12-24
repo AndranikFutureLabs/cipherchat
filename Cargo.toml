@@ -41,6 +41,7 @@ sha2 = "0.10"
 # Calls
 webrtc = "0.9"
 cpal = "0.15"
+bytes = "1"
 # Remote access
 postcard = { version = "1", features = ["alloc"] }
 scrap = "0.5"

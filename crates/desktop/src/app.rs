@@ -75,6 +75,12 @@ pub struct App {
     pub incoming_call: Option<Uuid>,
     pub incoming_offer: Option<String>,
     pub call_tx: Option<tokio::sync::mpsc::UnboundedSender<String>>,
+    /// Data channel активного звонка.
+    pub dc: Option<Arc<webrtc::data_channel::RTCDataChannel>>,
+    /// Приём data channel от webrtc-rs.
+    pub dc_rx: Option<std::sync::mpsc::Receiver<Arc<webrtc::data_channel::RTCDataChannel>>>,
+    /// Аудио-потоки текущего звонка.
+    pub audio: Option<crate::audio::AudioStreams>,
 }
 
 type Tx = std::sync::mpsc::Sender<String>;
@@ -136,6 +142,9 @@ impl App {
             incoming_call: None,
             incoming_offer: None,
             call_tx: None,
+            dc: None,
+            dc_rx: None,
+            audio: None,
         }
     }
 
@@ -152,6 +161,7 @@ impl eframe::App for App {
         while let Ok(ev) = self.ui_events.try_recv() {
             self.handle_event(ev);
         }
+        self.poll_data_channel();
         match self.screen {
             Screen::Auth => self.ui_auth(ctx),
             Screen::Chats => self.ui_chats(ctx),
@@ -759,6 +769,57 @@ impl App {
         self.remote_tx.clone().expect("WS transport")
     }
 
+    /// Получить data channel и запустить аудио (мик+динамик) при появлении.
+    fn poll_data_channel(&mut self) {
+        if let Some(rx) = &self.dc_rx {
+            if let Ok(dc) = rx.try_recv() {
+                // Входящие PCM → колонки.
+                let (sp_tx, sp_rx) = std::sync::mpsc::channel::<Vec<u8>>();
+                dc.on_message(Box::new(move |msg| {
+                    let sp_tx = sp_tx.clone();
+                    let data = msg.data.to_vec();
+                    Box::pin(async move {
+                        let _ = sp_tx.send(data);
+                    })
+                }));
+                if let Err(e) = crate::audio::start_speaker(sp_rx) {
+                    self.call_status = format!("аудио-выход: {e}");
+                }
+                self.dc = Some(dc);
+                self.call_status = "Соединено 🎙".into();
+            }
+        }
+        // Микрофон: запускаем один раз, когда канал открыт.
+        if let (Some(dc), None) = (self.dc.clone(), self.audio.as_ref()) {
+            let open = dc.ready_state()
+                == webrtc::data_channel::data_channel_state::RTCDataChannelState::Open;
+            if open {
+                let (mic_tx, mic_rx) = std::sync::mpsc::channel::<Vec<u8>>();
+                // Поток: mic_rx → dc.send (async) через отдельный runtime.
+                let dc2 = dc.clone();
+                std::thread::spawn(move || {
+                    let rt = tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()
+                        .expect("rt");
+                    rt.block_on(async move {
+                        while let Ok(chunk) = mic_rx.recv() {
+                            if dc2.send(&bytes::Bytes::from(chunk)).await.is_err() {
+                                break;
+                            }
+                        }
+                    });
+                });
+                match crate::audio::start_mic(move |bytes| {
+                    let _ = mic_tx.send(bytes);
+                }) {
+                    Ok(s) => self.audio = Some(s),
+                    Err(e) => self.call_status = format!("микрофон: {e}"),
+                }
+            }
+        }
+    }
+
     fn handle_call_event(&mut self, v: &serde_json::Value) {
         let from = v["payload"]["fromUserId"]
             .as_str().and_then(|s| Uuid::parse_str(s).ok());
@@ -814,10 +875,12 @@ impl App {
         self.call_peer = Some(peer);
         self.call_status = "Звоним…".into();
         self.screen = Screen::Call(peer);
+        let (dtx, drx) = std::sync::mpsc::channel::<Arc<webrtc::data_channel::RTCDataChannel>>();
+        self.dc_rx = Some(drx);
         self.rt.spawn(async move {
             let r: Result<String, anyhow::Error> = async {
                 let pc = crate::call::new_peer_connection().await?;
-                let sdp = crate::call::create_offer(&pc).await?;
+                let sdp = crate::call::create_offer(&pc, dtx.clone()).await?;
                 crate::call::signal(&tx, "call:offer", peer, &sdp);
                 Ok("call_offered".to_string())
             }.await;
@@ -832,6 +895,8 @@ impl App {
         let Some(peer) = self.incoming_call.take() else { return };
         let offer_sdp = self.incoming_offer.take();
         let tx = self.ensure_call_transport();
+        let (dtx, drx) = std::sync::mpsc::channel::<Arc<webrtc::data_channel::RTCDataChannel>>();
+        self.dc_rx = Some(drx);
         self.call_peer = Some(peer);
         self.screen = Screen::Call(peer);
         self.call_status = "Соединяем…".into();
@@ -841,7 +906,7 @@ impl App {
                 let Some(offer) = offer_sdp else {
                     anyhow::bail!("нет offer");
                 };
-                let answer = crate::call::accept_offer(&pc, &offer).await?;
+                let answer = crate::call::accept_offer(&pc, &offer, dtx.clone()).await?;
                 crate::call::signal(&tx, "call:answer", peer, &answer);
                 Ok("call_accepted".to_string())
             }.await;
@@ -856,6 +921,11 @@ impl App {
         if let (Some(tx), Some(peer)) = (self.remote_tx.clone(), self.call_peer) {
             crate::call::signal(&tx, "call:end", peer, "");
         }
+        if let Some(a) = self.audio.take() {
+            a.stop();
+        }
+        self.dc = None;
+        self.dc_rx = None;
         self.call_pc = None;
         self.call_peer = None;
         self.call_status = "Звонок завершён".into();

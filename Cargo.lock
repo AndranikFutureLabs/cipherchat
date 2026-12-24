@@ -1002,6 +1002,7 @@ dependencies = [
  "anyhow",
  "arboard",
  "base64 0.22.1",
+ "bytes",
  "chrono",
  "cipherchat-crypto",
  "cipherchat-remote-host",
@@ -1020,6 +1021,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "tokio-tungstenite 0.24.0",
+ "tracing",
  "uuid",
  "webrtc",
 ]

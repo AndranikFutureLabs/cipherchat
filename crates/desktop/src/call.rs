@@ -42,11 +42,15 @@ pub async fn new_peer_connection() -> Result<Arc<RTCPeerConnection>> {
     Ok(Arc::new(pc))
 }
 
-/// Инициировать звонок: создать data channel + audio track, собрать ICE,
+/// Инициировать звонок: создать data channel (передаём наружу), собрать ICE,
 /// вернуть SDP offer для отправки через сигналинг.
-pub async fn create_offer(pc: &RTCPeerConnection) -> Result<String> {
+pub async fn create_offer(
+    pc: &RTCPeerConnection,
+    dc_tx: std::sync::mpsc::Sender<Arc<RTCDataChannel>>,
+) -> Result<String> {
     // Data channel — в нём понесём PCM-аудио MVP.
-    pc.create_data_channel("audio", None).await?;
+    let channel = pc.create_data_channel("audio", None).await?;
+    let _ = dc_tx.send(channel);
     let offer = pc.create_offer(None).await?;
     pc.set_local_description(offer).await?;
     let sdp = pc.local_description().await.context("no local desc")?.sdp;
@@ -54,9 +58,20 @@ pub async fn create_offer(pc: &RTCPeerConnection) -> Result<String> {
 }
 
 /// Принять входящий offer (на вызываемой стороне) → answer SDP.
-pub async fn accept_offer(pc: &RTCPeerConnection, sdp: &str) -> Result<String> {
+/// Входящий data channel придёт через dc_tx.
+pub async fn accept_offer(
+    pc: &RTCPeerConnection,
+    sdp: &str,
+    dc_tx: std::sync::mpsc::Sender<Arc<RTCDataChannel>>,
+) -> Result<String> {
     use webrtc::peer_connection::sdp::session_description::RTCSessionDescription;
     let offer = RTCSessionDescription::offer(sdp.to_string())?;
+    pc.on_data_channel(Box::new(move |ch| {
+        let dc_tx = dc_tx.clone();
+        Box::pin(async move {
+            let _ = dc_tx.send(ch);
+        })
+    }));
     pc.set_remote_description(offer).await?;
     let answer = pc.create_answer(None).await?;
     pc.set_local_description(answer).await?;
