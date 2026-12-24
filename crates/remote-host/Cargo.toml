@@ -1,4 +1,4 @@
-[package]
+﻿[package]
 name = "cipherchat-remote-host"
 version.workspace = true
 edition.workspace = true
@@ -12,6 +12,7 @@ tracing = { workspace = true }
 scrap = { workspace = true }
 image = { workspace = true }
 arboard = { workspace = true }
+
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { workspace = true }

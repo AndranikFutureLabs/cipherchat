@@ -1,4 +1,4 @@
-[package]
+﻿[package]
 name = "cipherchat-desktop"
 version.workspace = true
 edition.workspace = true
@@ -16,6 +16,7 @@ eframe = { workspace = true }
 egui = { workspace = true }
 egui_extras = { workspace = true }
 image = { workspace = true }
+
 tokio = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
