@@ -223,11 +223,11 @@ dependencies = [
 
 [[package]]
 name = "android-activity"
-version = "0.6.2"
+version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "39293b3bf2f082f97795562c97b34b3b0838d487ca06675fbb6756db721ffbaa"
+checksum = "0f2a1bb052857d5dd49572219344a7332b31b76405648eabac5bc68978251bcd"
 dependencies = [
- "android_system_properties",
+ "android-properties",
  "bitflags 2.13.2",
  "cc",
  "jni 0.22.5",
@@ -1073,7 +1073,7 @@ dependencies = [
 name = "cipherchat-desktop"
 version = "0.2.0"
 dependencies = [
- "android-activity 0.5.2",
+ "android-activity 0.6.1",
  "anyhow",
  "arboard",
  "base64 0.22.1",
@@ -7724,7 +7724,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a6755fa58a9f8350bd1e472d4c3fcc25f824ec358933bba33306d0b63df5978d"
 dependencies = [
  "ahash",
- "android-activity 0.6.2",
+ "android-activity 0.6.1",
  "atomic-waker",
  "bitflags 2.13.2",
  "block2 0.5.1",
