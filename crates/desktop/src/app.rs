@@ -38,6 +38,7 @@ pub struct App {
     pub auth_error: String,
     pub status: String,
     pub busy: bool,
+    pub new_server_url: String,
 
     // chats
     pub chats: Vec<Chat>,
@@ -116,6 +117,7 @@ impl App {
             auth_error: String::new(),
             status: String::new(),
             busy: false,
+            new_server_url: String::new(),
             chats: Vec::new(),
             new_chat_title: String::new(),
             search_query: String::new(),
@@ -417,6 +419,17 @@ impl App {
                     ui.label(RichText::new(&self.auth_error).color(Color32::RED));
                 }
                 ui.label(RichText::new(format!("Сервер: {}", self.api.base)).small().weak());
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Сменить сервер:").small().weak());
+                    if ui.add(egui::TextEdit::singleline(&mut self.new_server_url)
+                        .hint_text("http://host:port").desired_width(180.0)).lost_focus()
+                        && !self.new_server_url.is_empty()
+                    {
+                        self.api = Api::new(self.new_server_url.trim());
+                        self.new_server_url.clear();
+                        self.status = "Сервер переключён".into();
+                    }
+                });
             });
         });
     }
@@ -995,12 +1008,16 @@ impl App {
 
     // ── Chat ────────────────────────────────────────────────────
     fn ui_chat(&mut self, ctx: &egui::Context, chat_id: Uuid) {
+        let chat_title = self.chats.iter()
+            .find(|c| c.id == chat_id)
+            .and_then(|c| c.title.clone())
+            .unwrap_or_else(|| "Чат".into());
         egui::TopBottomPanel::top("chat_top").show(ctx, |ui| {
             ui.horizontal(|ui| {
                 if ui.button("←").clicked() {
                     self.screen = Screen::Chats;
                 }
-                ui.label(RichText::new("Чат").size(18.0).strong());
+                ui.label(RichText::new(chat_title).size(18.0).strong());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(RichText::new(&self.status).small().weak());
                 });
