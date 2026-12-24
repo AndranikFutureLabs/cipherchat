@@ -14,14 +14,10 @@ pub async fn send_code_email(config: &Config, to: &str, code: &str, purpose: &st
 
     let host = config.smtp_host.clone().unwrap();
     // From: псевдоним "CipherChat" + реальный адрес (Яндекс требует совпадения логина).
-    let raw_from = &config.smtp_from;
-    let email_part = raw_from
-        .trim()
-        .trim_start_matches(|c| c != '<')
-        .trim() // содержимое <…> либо весь адрес
-        .trim_matches('<')
-        .to_string();
-    let email_part = email_part.split('>').next().unwrap_or(&email_part).trim().to_string();
+    let email_part = match (config.smtp_from.find('<'), config.smtp_from.find('>')) {
+        (Some(a), Some(b)) if b > a => config.smtp_from[a + 1..b].trim().to_string(),
+        _ => config.smtp_from.trim().to_string(),
+    };
     let mailbox = lettre::message::Mailbox::new(
         Some("CipherChat".to_string()),
         email_part.parse().map_err(|e| anyhow::anyhow!("bad from addr '{email_part}': {e}"))?,
