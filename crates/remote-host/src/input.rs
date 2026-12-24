@@ -44,17 +44,9 @@ impl InputExecutor {
                 exec_button(button, true)?;
                 exec_button(button, false)?;
             }
-            InputEvent::Scroll { delta_y } => {
-                use enigo::{Axis, Enigo, Mouse, Settings};
-                let mut e = Enigo::new(&Settings::default())?;
-                e.scroll(delta_y.round() as i32, Axis::Vertical)?;
-            }
+            InputEvent::Scroll { delta_y } => exec_scroll(delta_y)?,
             InputEvent::Key { code, down, modifiers } => exec_key(code, down, modifiers)?,
-            InputEvent::Text { text } => {
-                use enigo::{Enigo, Keyboard, Settings};
-                let mut e = Enigo::new(&Settings::default())?;
-                e.text(&text)?;
-            }
+            InputEvent::Text { text } => exec_text(&text)?,
         }
         Ok(())
     }
@@ -132,6 +124,22 @@ fn exec_key(code: u32, down: bool, mods: Modifiers) -> anyhow::Result<()> {
 }
 
 #[cfg(target_os = "windows")]
+fn exec_scroll(delta_y: f32) -> anyhow::Result<()> {
+    use enigo::{Axis, Enigo, Mouse, Settings};
+    let mut e = Enigo::new(&Settings::default())?;
+    e.scroll(delta_y.round() as i32, Axis::Vertical)?;
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+fn exec_text(text: &str) -> anyhow::Result<()> {
+    use enigo::{Enigo, Keyboard, Settings};
+    let mut e = Enigo::new(&Settings::default())?;
+    e.text(text)?;
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
 fn exec_button(button: MouseButton, down: bool) -> anyhow::Result<()> {
     use enigo::{Button, Direction, Enigo, Mouse, Settings};
     let mut e = Enigo::new(&Settings::default())?;
@@ -152,6 +160,16 @@ fn set_cursor_pos_physical(_px: i32, _py: i32) -> anyhow::Result<()> {
 #[cfg(not(target_os = "windows"))]
 fn exec_button(_button: MouseButton, _down: bool) -> anyhow::Result<()> {
     anyhow::bail!("exec_button: platform not implemented yet (Linux — Этап 3+)")
+}
+
+#[cfg(not(target_os = "windows"))]
+fn exec_scroll(_delta_y: f32) -> anyhow::Result<()> {
+    anyhow::bail!("exec_scroll: platform not implemented yet (Linux — Этап 3+)")
+}
+
+#[cfg(not(target_os = "windows"))]
+fn exec_text(_text: &str) -> anyhow::Result<()> {
+    anyhow::bail!("exec_text: platform not implemented yet (Linux — Этап 3+)")
 }
 
 #[cfg(not(target_os = "windows"))]
