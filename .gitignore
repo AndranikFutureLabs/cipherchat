@@ -13,10 +13,9 @@ dist/
 node_modules/
 
 tools/pg/
-tools/deploy-server.py
-tools/fix-db.py
-tools/peek-vps.py
-tools/read-old-vps.py
+tools/*.py
+tools/unit.txt
+tools/*.log
 tools/*.log
 tools/*.err.log
 tools/secpol*.cfg
