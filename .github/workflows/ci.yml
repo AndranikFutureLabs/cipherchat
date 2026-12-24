@@ -55,7 +55,7 @@ jobs:
           Copy-Item installer.nsi target/release/
           Copy-Item target/release/cipherchat-desktop.exe target/release/ -ErrorAction SilentlyContinue
           & "C:\Program Files (x86)\NSIS\makensis.exe" target/release/installer.nsi
-          Move-Item target/release/CipherChat-Setup.exe CipherChat-v${{ github.ref_name }}-setup.exe
+          Move-Item target/release/CipherChat-Setup.exe CipherChat-${{ github.ref_name }}-setup.exe
       - name: Bundle (zip)
         shell: pwsh
         run: |
