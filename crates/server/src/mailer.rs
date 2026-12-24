@@ -21,14 +21,22 @@ pub async fn send_code_email(config: &Config, to: &str, code: &str, purpose: &st
     let creds = config.smtp_user.clone().map(|u| {
         lettre::transport::smtp::authentication::Credentials::new(u, config.smtp_pass.clone().unwrap_or_default())
     });
-    // 587 = STARTTLS; любой другой порт = неявный TLS (465 напрямую или socat-прокси).
-    let mut mailer = if config.smtp_port == 587 {
-        let b = AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&host)?;
-        match creds { Some(cr) => b.credentials(cr).build(), None => b.build() }
+    // 587 = STARTTLS; другой порт = неявная TLS-обёртка (465 напрямую или socat-прокси).
+    use lettre::transport::smtp::client::Tls;
+    use lettre::transport::smtp::client::TlsParameters;
+    let tls_params = TlsParameters::new(host.clone())?;
+    let (port, tls) = if config.smtp_port == 587 {
+        (587u16, Tls::Required(tls_params))
     } else {
-        let b = AsyncSmtpTransport::<Tokio1Executor>::relay(&host)?;
-        match creds { Some(cr) => b.credentials(cr).build(), None => b.build() }
+        (config.smtp_port, Tls::Wrapper(tls_params))
     };
+    let mut b = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&host)
+        .port(port)
+        .tls(tls);
+    if let Some(cr) = creds {
+        b = b.credentials(cr);
+    }
+    let mailer = b.build();
     mailer.send(email).await?;
     Ok(())
 }
