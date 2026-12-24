@@ -42,6 +42,20 @@ pub async fn new_peer_connection() -> Result<Arc<RTCPeerConnection>> {
     Ok(Arc::new(pc))
 }
 
+/// Дождаться завершения ICE gathering (не-trickle: кандидаты должны быть в SDP).
+async fn wait_gathered(pc: &RTCPeerConnection, secs: u64) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(secs);
+    while std::time::Instant::now() < deadline {
+        if pc.ice_gathering_state()
+            == webrtc::ice_transport::ice_gathering_state::RTCIceGatheringState::Complete
+        {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    tracing::warn!("ICE gathering не завершился за {secs}s — продолжаем");
+}
+
 /// Инициировать звонок: создать data channel (передаём наружу), собрать ICE,
 /// вернуть SDP offer для отправки через сигналинг.
 pub async fn create_offer(
@@ -53,6 +67,7 @@ pub async fn create_offer(
     let _ = dc_tx.send(channel);
     let offer = pc.create_offer(None).await?;
     pc.set_local_description(offer).await?;
+    wait_gathered(pc, 10).await;
     let sdp = pc.local_description().await.context("no local desc")?.sdp;
     Ok(sdp)
 }
@@ -75,6 +90,7 @@ pub async fn accept_offer(
     pc.set_remote_description(offer).await?;
     let answer = pc.create_answer(None).await?;
     pc.set_local_description(answer).await?;
+    wait_gathered(pc, 10).await;
     let sdp = pc.local_description().await.context("no local desc")?.sdp;
     Ok(sdp)
 }
