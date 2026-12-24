@@ -1,4 +1,4 @@
-﻿[package]
+[package]
 name = "cipherchat-desktop"
 version.workspace = true
 edition.workspace = true
@@ -12,7 +12,7 @@ cipherchat-types = { path = "../types" }
 cipherchat-crypto = { path = "../crypto" }
 cipherchat-remote-protocol = { path = "../remote-protocol" }
 cipherchat-remote-host = { path = "../remote-host" }
-eframe = { workspace = true }
+eframe = { workspace = true, features = ["wgpu"] }
 egui = { workspace = true }
 egui_extras = { workspace = true }
 image = { workspace = true }

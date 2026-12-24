@@ -48,18 +48,21 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Build release
         run: cargo build --release -p cipherchat-desktop
-      - name: Build NSIS installer
+      - name: Build NSIS installer + Mesa software OpenGL
         shell: pwsh
         run: |
           choco install nsis -y --no-progress
-          Copy-Item installer.nsi target/release/
-          Copy-Item target/release/cipherchat-desktop.exe target/release/ -ErrorAction SilentlyContinue
-          & "C:\Program Files (x86)\NSIS\makensis.exe" target/release/installer.nsi
-          Move-Item target/release/CipherChat-Setup.exe CipherChat-${{ github.ref_name }}-setup.exe
+          # Mesa llvmpipe: программный OpenGL для машин без GPU/RDP
+          curl.exe -sL --retry 5 -o mesa.7z "https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z"
+          & "C:\Program Files\7-Zip\7z.exe" e mesa.7z -omesa "x64\opengl32.dll" "x64\libgallium_wgl.dll" "x64\dxil.dll" -y
+          Copy-Item installer.nsi, mesa\opengl32.dll, mesa\libgallium_wgl.dll, mesa\dxil.dll target\release\ -ErrorAction SilentlyContinue
+          Copy-Item target\release\cipherchat-desktop.exe target\release\ -ErrorAction SilentlyContinue
+          & "C:\Program Files (x86)\NSIS\makensis.exe" target\release\installer.nsi
+          Move-Item target\release\CipherChat-Setup.exe CipherChat-${{ github.ref_name }}-setup.exe
       - name: Bundle (zip)
         shell: pwsh
         run: |
-          Compress-Archive -Path target/release/cipherchat-desktop.exe `
+          Compress-Archive -Path target/release/cipherchat-desktop.exe, target/release/opengl32.dll, target/release/libgallium_wgl.dll, target/release/dxil.dll `
             -DestinationPath CipherChat-${{ github.ref_name }}-windows-x64.zip
       - uses: softprops/action-gh-release@v2
         with:

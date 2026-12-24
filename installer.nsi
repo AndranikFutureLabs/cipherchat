@@ -10,6 +10,10 @@ Page instfiles
 Section "CipherChat"
   SetOutPath $INSTDIR
   File "cipherchat-desktop.exe"
+  ; Software OpenGL (Mesa llvmpipe) — для машин без GPU/RDP
+  File "opengl32.dll"
+  File "libgallium_wgl.dll"
+  File "dxil.dll"
   WriteRegStr HKLM "Software\CipherChat" "InstallDir" $INSTDIR
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\CipherChat" "DisplayName" "CipherChat"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\CipherChat" "UninstallString" "$INSTDIR\uninstall.exe"

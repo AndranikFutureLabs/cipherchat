@@ -6,6 +6,8 @@
 use cipherchat_desktop::app::App;
 
 fn main() -> eframe::Result<()> {
+    // Рендер: glow (OpenGL). На машинах без GPU/RDP работает вместе с
+    // bundled Mesa llvmpipe (opengl32.dll + libgallium_wgl.dll + dxil.dll рядом с exe).
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1100.0, 720.0])
