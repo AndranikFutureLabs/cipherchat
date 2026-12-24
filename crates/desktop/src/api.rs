@@ -57,12 +57,25 @@ impl Api {
         self.token.read().ok()?.clone()
     }
 
+    /// Ответ → Value, ошибка → текст из JSON {error}.
+    async fn parse(resp: reqwest::Response) -> Result<Value> {
+        let status = resp.status();
+        if status.is_success() {
+            return Ok(resp.json().await?);
+        }
+        let msg = resp.json::<Value>().await
+            .ok()
+            .and_then(|v| v["error"].as_str().map(String::from))
+            .unwrap_or_else(|| format!("HTTP {status}"));
+        anyhow::bail!("{msg}");
+    }
+
     async fn get(&self, path: &str) -> Result<Value> {
         let mut req = self.http.get(format!("{}{path}", self.base));
         if let Some(t) = self.auth() {
             req = req.bearer_auth(t);
         }
-        Ok(req.send().await?.error_for_status()?.json().await?)
+        Self::parse(req.send().await?).await
     }
 
     async fn post(&self, path: &str, body: &Value, auth: bool) -> Result<Value> {
@@ -72,7 +85,7 @@ impl Api {
                 req = req.bearer_auth(t);
             }
         }
-        Ok(req.send().await?.error_for_status()?.json().await?)
+        Self::parse(req.send().await?).await
     }
 
     /// Регистрация с паролем (основной путь) → токены.
