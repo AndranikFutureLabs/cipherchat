@@ -12,8 +12,6 @@ path = "src/main.rs"
 cipherchat-types = { path = "../types" }
 cipherchat-crypto = { path = "../crypto" }
 cipherchat-remote-protocol = { path = "../remote-protocol" }
-cipherchat-remote-host = { path = "../remote-host" }
-eframe = { workspace = true }
 egui = { workspace = true }
 egui_extras = { workspace = true }
 image = { workspace = true }
@@ -34,5 +32,31 @@ tracing = { workspace = true }
 webrtc = { workspace = true }
 cpal = { workspace = true }
 
-[build-dependencies]
+# Desktop: eframe (glow; на машинах без GPU — Mesa dll рядом с exe) + захват экрана
+[target.'cfg(not(target_os = "android"))'.dependencies]
+eframe = { workspace = true }
+cipherchat-remote-host = { path = "../remote-host" }
+
+[target.'cfg(target_os = "windows")'.build-dependencies]
 winresource = "0.1"
+
+# Android: ручной egui-wgpu + egui-winit + winit (native activity)
+[target.'cfg(target_os = "android")'.dependencies]
+egui-wgpu = "0.29"
+egui-winit = { version = "0.29", default-features = false, features = ["wayland", "x11"] }
+winit = { version = "0.29", features = ["android-native-activity"] }
+android-activity = { version = "=0.6.1", features = ["native-activity"] }
+
+# Android APK (cargo apk)
+[package.metadata.android]
+package = "ru.cipherchat.app"
+apk_name = "CipherChat"
+apk_version_code = 1
+resources = "res"
+
+[package.metadata.android.application]
+label = "CipherChat"
+icon = "@mipmap/ic_launcher"
+
+[package.metadata.android.application.activity]
+orientation = "portrait"

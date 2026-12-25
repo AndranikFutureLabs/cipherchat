@@ -20,7 +20,7 @@ pub struct HostWsSink {
     pub out: std::sync::mpsc::Sender<String>,
 }
 
-impl cipherchat_remote_host::session::FrameSink for HostWsSink {
+impl crate::rhost::FrameSink for HostWsSink {
     fn send(&self, msg: &HostToController) {
         let ev_type = match msg {
             HostToController::ScreenInfo { .. } => "remote:screen-info",
@@ -141,5 +141,6 @@ pub fn key_char(key: egui::Key) -> Option<char> {
         _ => return None,
     })
 }
+
 
 

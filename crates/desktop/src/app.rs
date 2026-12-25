@@ -9,7 +9,7 @@ use crate::api::{Api, Chat, Message};
 use cipherchat_crypto::SecretKey;
 use crate::remote;
 use crate::ws;
-use cipherchat_remote_host::HostSession;
+use crate::rhost::HostSession;
 use cipherchat_remote_protocol::HostToController;
 
 #[derive(PartialEq)]
@@ -791,10 +791,10 @@ impl App {
                     (self.host_session.as_ref(), remote::parse_host_command(&v["payload"]))
                 {
                     match cmd {
-                        cipherchat_remote_host::HostCommand::Input(ev) => session.push_input(ev),
-                        cipherchat_remote_host::HostCommand::SelectMonitor(i) => session.select_monitor(i),
-                        cipherchat_remote_host::HostCommand::SetClipboard(t) => session.set_clipboard(t),
-                        cipherchat_remote_host::HostCommand::RequestKeyframe => session.request_keyframe(),
+                        crate::rhost::HostCommand::Input(ev) => session.push_input(ev),
+                        crate::rhost::HostCommand::SelectMonitor(i) => session.select_monitor(i),
+                        crate::rhost::HostCommand::SetClipboard(t) => session.set_clipboard(t),
+                        crate::rhost::HostCommand::RequestKeyframe => session.request_keyframe(),
                     }
                 }
             }
@@ -1287,4 +1287,5 @@ impl App {
 }
 
 pub type EventTx = Tx;
+
 

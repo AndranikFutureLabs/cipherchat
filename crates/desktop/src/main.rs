@@ -1,10 +1,11 @@
-//! CipherChat Desktop — egui-клиент.
-//! Экраны: Auth → Chats → Chat (E2E), Remote, AI Studio, звонки.
+//! CipherChat — кроссплатформенный egui-клиент (Windows/Linux/macOS/Android).
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(not(target_os = "android"))]
 use cipherchat_desktop::app::App;
 
+#[cfg(not(target_os = "android"))]
 fn main() -> eframe::Result<()> {
     // Рендер: glow (OpenGL). На машинах без GPU/RDP работает вместе с
     // bundled Mesa llvmpipe (opengl32.dll + libgallium_wgl.dll + dxil.dll
@@ -28,4 +29,14 @@ fn main() -> eframe::Result<()> {
         options,
         Box::new(|_cc| Ok(Box::new(App::new()))),
     )
+}
+
+// ── Android: ручной winit-луп + egui-wgpu (eframe Android не поддерживает) ──
+#[cfg(target_os = "android")]
+use winit::platform::android::activity::AndroidApp;
+
+#[cfg(target_os = "android")]
+#[no_mangle]
+fn android_main(android_app: AndroidApp) {
+    cipherchat_desktop::android::run(android_app);
 }
