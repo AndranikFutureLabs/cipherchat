@@ -116,7 +116,7 @@ jobs:
           done
       - name: Build APK (arm64 + armv7 + x86_64)
         run: |
-          keytool -genkeypair -v -keystore release.keystore -alias cipherchat \
+          keytool -genkeypair -v -keystore crates/desktop/release.keystore -alias cipherchat \
             -keyalg RSA -keysize 2048 -validity 10000 -storepass cipherchat \
             -dname "CN=CipherChat, O=AndranikFutureLabs" >/dev/null 2>&1
           cat >> crates/desktop/Cargo.toml <<'EOF'
