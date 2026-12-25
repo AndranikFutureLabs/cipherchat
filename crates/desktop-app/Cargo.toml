@@ -1,0 +1,13 @@
+[package]
+name = "cipherchat-desktop-app"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "cipherchat-desktop"
+path = "src/main.rs"
+
+[dependencies]
+cipherchat-desktop = { path = "../desktop" }
+eframe = { workspace = true }
+image = { workspace = true }

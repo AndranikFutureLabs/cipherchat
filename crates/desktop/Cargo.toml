@@ -4,14 +4,10 @@ version.workspace = true
 edition.workspace = true
 build = "build.rs"
 
-[[bin]]
-name = "cipherchat-desktop"
-path = "src/main.rs"
-
 [lib]
 name = "cipherchat_desktop"
 path = "src/lib.rs"
-# Android требует cdylib (.so с android_main); rlib — для десктоп-бинаря и тестов
+# Android требует cdylib (.so с android_main); rlib — для desktop-app и тестов
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
@@ -19,7 +15,6 @@ cipherchat-types = { path = "../types" }
 cipherchat-crypto = { path = "../crypto" }
 cipherchat-remote-protocol = { path = "../remote-protocol" }
 egui = { workspace = true }
-egui_extras = { workspace = true }
 image = { workspace = true }
 tokio = { workspace = true }
 tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
@@ -29,7 +24,6 @@ serde_json = { workspace = true }
 uuid = { workspace = true }
 chrono = { workspace = true }
 anyhow = { workspace = true }
-open = { workspace = true }
 dirs = { workspace = true }
 reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
 base64 = "0.22"
@@ -37,14 +31,12 @@ bytes = { workspace = true }
 tracing = { workspace = true }
 webrtc = { workspace = true }
 
-# Desktop (eframe glow; machines without GPU: bundled Mesa dlls next to exe)
+# Desktop: eframe (glow; machines without GPU: bundled Mesa dlls next to exe)
 [target.'cfg(not(target_os = "android"))'.dependencies]
 eframe = { workspace = true }
+egui_extras = { workspace = true }
 cipherchat-remote-host = { path = "../remote-host" }
 cpal = { workspace = true }
-
-[target.'cfg(target_os = "windows")'.build-dependencies]
-winresource = "0.1"
 
 # Android: manual egui-wgpu + egui-winit + winit (native activity)
 [target.'cfg(target_os = "android")'.dependencies]
@@ -53,6 +45,9 @@ egui-winit = "0.29"
 android-activity = { version = "0.6.1", features = ["native-activity"] }
 wgpu = "22"
 pollster = "0.3"
+
+[target.'cfg(target_os = "windows")'.build-dependencies]
+winresource = "0.1"
 
 # Android APK (cargo apk)
 [package.metadata.android]

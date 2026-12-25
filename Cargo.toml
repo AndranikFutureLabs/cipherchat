@@ -7,6 +7,7 @@ members = [
     "crates/server",
     "crates/remote-host",
     "crates/desktop",
+    "crates/desktop-app",
 ]
 
 [workspace.package]

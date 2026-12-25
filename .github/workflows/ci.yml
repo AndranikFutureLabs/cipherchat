@@ -1,4 +1,4 @@
-name: CI
+﻿name: CI
 
 on:
   push:
@@ -47,12 +47,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Build release
-        run: cargo build --release -p cipherchat-desktop
+        run: cargo build --release -p cipherchat-desktop-app
       - name: Build NSIS installer + Mesa software OpenGL
         shell: pwsh
         run: |
           choco install nsis -y --no-progress
-          # Mesa llvmpipe: программный OpenGL для машин без GPU/RDP
+          # Mesa llvmpipe: РїСЂРѕРіСЂР°РјРјРЅС‹Р№ OpenGL РґР»СЏ РјР°С€РёРЅ Р±РµР· GPU/RDP
           curl.exe -sL --retry 5 -o mesa.7z "https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z"
           & "C:\Program Files\7-Zip\7z.exe" e mesa.7z -omesa "x64\opengl32.dll" "x64\libgallium_wgl.dll" "x64\dxil.dll" -y
           Copy-Item installer.nsi, mesa\opengl32.dll, mesa\libgallium_wgl.dll, mesa\dxil.dll target\release\ -ErrorAction SilentlyContinue
@@ -79,7 +79,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Build release
-        run: cargo build --release -p cipherchat-desktop
+        run: cargo build --release -p cipherchat-desktop-app
       - name: Bundle (zip)
         run: |
           mkdir -p CipherChat-macos
@@ -143,7 +143,9 @@ jobs:
       - name: Install deps
         run: sudo apt-get update && sudo apt-get install -y pkg-config libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxcb-randr0-dev libxcb-xinerama0-dev libxkbcommon-dev libxkbcommon-x11-dev libgtk-3-dev libasound2-dev libudev-dev
       - name: Build release
-        run: cargo build --release -p cipherchat-desktop
+        run: cargo build --release -p cipherchat-desktop-app
       - uses: softprops/action-gh-release@v2
         with:
           files: target/release/cipherchat-desktop
+
+
