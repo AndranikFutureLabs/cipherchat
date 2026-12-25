@@ -36,6 +36,10 @@ fn main() -> eframe::Result<()> {
 #[cfg(target_os = "android")]
 use egui_winit::winit::platform::android::activity::AndroidApp;
 
+// rustc требует main даже на Android — runtime cargo-apk вызывает android_main.
+#[cfg(target_os = "android")]
+fn main() {}
+
 #[cfg(target_os = "android")]
 #[no_mangle]
 fn android_main(android_app: AndroidApp) {
