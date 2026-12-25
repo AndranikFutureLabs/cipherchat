@@ -1,4 +1,4 @@
-﻿//! Remote-РґРѕСЃС‚СѓРї: РјРѕСЃС‚С‹ РјРµР¶РґСѓ HostSession/РїСЂРѕС‚РѕРєРѕР»РѕРј Рё WS-С‚СЂР°РЅСЃРїРѕСЂС‚РѕРј.
+//! Remote-РґРѕСЃС‚СѓРї: РјРѕСЃС‚С‹ РјРµР¶РґСѓ HostSession/РїСЂРѕС‚РѕРєРѕР»РѕРј Рё WS-С‚СЂР°РЅСЃРїРѕСЂС‚РѕРј.
 
 use base64::Engine as _;
 use cipherchat_remote_protocol::{ControllerToHost, HostToController, InputEvent};
@@ -20,7 +20,7 @@ pub struct HostWsSink {
     pub out: std::sync::mpsc::Sender<String>,
 }
 
-impl cipherchat_remote_host::session::FrameSink for HostWsSink {
+impl crate::rhost::FrameSink for HostWsSink {
     fn send(&self, msg: &HostToController) {
         let ev_type = match msg {
             HostToController::ScreenInfo { .. } => "remote:screen-info",
