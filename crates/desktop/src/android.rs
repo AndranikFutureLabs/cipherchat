@@ -34,7 +34,7 @@ pub fn run(android_app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
         power_preference: wgpu::PowerPreference::HighPerformance,
         compatible_surface: Some(&surface),
         force_fallback_adapter: false,
-    }))?
+    }))
     .ok_or_else(|| anyhow::anyhow!("не найден GPU-адаптер (проверьте Vulkan/OpenGL на устройстве)"))?;
     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default(), None))?;
 
