@@ -106,6 +106,12 @@ jobs:
           echo "ANDROID_NDK_ROOT=$(ls -d $ANDROID_HOME/ndk/* | sort -V | tail -1)" >> $GITHUB_ENV
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-30" >/dev/null 2>&1 || true
           sdkmanager --list 2>/dev/null | grep platforms || true
+      - name: Link C++ runtime (cpal/oboe chrono)
+        run: |
+          NDK=$ANDROID_NDK_ROOT
+          for ABI in aarch64-linux-android armv7-linux-androideabi x86_64-linux-android; do
+            echo "CARGO_TARGET_${ABI^^/-/_}_RUSTFLAGS=-L $NDK/sources/cxx-stl/llvm-libc++/libs/$ABI -lc++_static -lc++abi" >> $GITHUB_ENV
+          done
       - name: Build APK (arm64 + armv7 + x86_64)
         run: cargo apk build --release -p cipherchat-desktop
       - name: Rename APK
