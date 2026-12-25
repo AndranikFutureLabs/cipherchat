@@ -37,4 +37,4 @@ pub mod android_stub {
 }
 
 #[cfg(target_os = "android")]
-pub use android_stub::{HostCommand, HostSession};
+pub use android_stub::{FrameSink, HostCommand, HostSession};
