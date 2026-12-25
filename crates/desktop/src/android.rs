@@ -1,14 +1,15 @@
-//! Ручной Android-ивент-луп: winit (native activity) + egui-wgpu + egui-winit.
-//! eframe не поддерживает Android — интегрируемся напрямую.
+//! Ручной Android-ивент-луп: egui-winit (его winit) + egui-wgpu.
+//! Все winit-типы берём из реэкспорта egui_winit::winit — иначе версии конфликтуют.
 
 use crate::app::App;
-use egui_wgpu::ScreenDescriptor;
+use egui_winit::winit;
+use egui_winit::winit::platform::android::activity::AndroidApp;
+use egui_winit::winit::platform::android::EventLoopBuilderExtAndroid;
 use std::sync::Arc;
 use winit::event::{Event, WindowEvent};
-use winit::event_loop::EventLoopBuilder;
-use winit::platform::android::EventLoopBuilderExtAndroid;
+use winit::event_loop::{ControlFlow, EventLoopBuilder};
 
-pub fn run(android_app: winit::platform::android::activity::AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
+pub fn run(android_app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
     let event_loop = EventLoopBuilder::with_android_app(android_app).build()?;
 
     let window = Arc::new(
@@ -23,9 +24,9 @@ pub fn run(android_app: winit::platform::android::activity::AndroidApp) -> Resul
         egui_ctx.clone(),
         egui::ViewportId::ROOT,
         &window,
-        None, // native_pixels_per_point
-        None, // theme
-        Some(egui::FontDefinitions::default()),
+        None,
+        None,
+        None,
     );
 
     let instance = wgpu::Instance::default();
@@ -66,7 +67,7 @@ pub fn run(android_app: winit::platform::android::activity::AndroidApp) -> Resul
             Event::WindowEvent { window_id, event } if window_id == window.id() => {
                 let _ = egui_state.on_window_event(&window, &event);
                 if let WindowEvent::Resized(new_size) = event {
-                    size = *new_size;
+                    size = **new_size;
                     surface_config.width = size.width.max(1);
                     surface_config.height = size.height.max(1);
                     surface.configure(&device, &surface_config);
@@ -74,7 +75,6 @@ pub fn run(android_app: winit::platform::android::activity::AndroidApp) -> Resul
                 if let WindowEvent::CloseRequested = event {
                     elwt.exit();
                 }
-                // Запрос перерисовки после ввода.
                 window.request_redraw();
             }
             Event::RedrawRequested(id) if id == window.id() => {
@@ -103,7 +103,6 @@ pub fn run(android_app: winit::platform::android::activity::AndroidApp) -> Resul
                         label: Some("egui_frame"),
                     });
                     {
-                        // RenderPass<'pass> продлеваем до 'static (как внутри egui_wgpu).
                         let rp = &mut encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                             label: Some("egui_main"),
                             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -132,6 +131,7 @@ pub fn run(android_app: winit::platform::android::activity::AndroidApp) -> Resul
             }
             _ => {}
         }
+        ControlFlow::Poll
     })?;
     Ok(())
 }

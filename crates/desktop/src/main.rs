@@ -32,11 +32,12 @@ fn main() -> eframe::Result<()> {
 }
 
 // ── Android: ручной winit-луп + egui-wgpu (eframe Android не поддерживает) ──
+// AndroidApp и EventLoop берём из реэкспорта egui_winit::winit (та же версия winit).
 #[cfg(target_os = "android")]
-use winit::platform::android::activity::AndroidApp;
+use egui_winit::winit::platform::android::activity::AndroidApp;
 
 #[cfg(target_os = "android")]
 #[no_mangle]
 fn android_main(android_app: AndroidApp) {
-    cipherchat_desktop::android::run(android_app);
+    let _ = cipherchat_desktop::android::run(android_app);
 }
