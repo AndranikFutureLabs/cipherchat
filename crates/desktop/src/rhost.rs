@@ -13,7 +13,6 @@ pub mod android_stub {
     pub trait FrameSink {
         fn send(&self, msg: &HostToController);
     }
-    impl<T: Send + 'static> FrameSink for T {}
 
     /// Заглушка: Android-устройство не выступает хостом remote-доступа.
     pub struct HostSession {
