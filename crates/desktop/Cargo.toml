@@ -46,6 +46,8 @@ egui-wgpu = "0.29"
 egui-winit = { version = "0.29", default-features = false, features = ["wayland", "x11"] }
 winit = { version = "0.29", features = ["android-native-activity"] }
 android-activity = { version = "=0.6.1", features = ["native-activity"] }
+wgpu = { version = "22", features = ["android"], default-features = false }
+pollster = "0.3"
 
 # Android APK (cargo apk)
 [package.metadata.android]
