@@ -122,7 +122,7 @@ jobs:
           cat >> crates/desktop/Cargo.toml <<'EOF'
 
           [package.metadata.android.signing.release]
-          keystore_path = "release.keystore"
+          path = "release.keystore"
           keystore_password = "cipherchat"
           EOF
           cargo apk build --release -p cipherchat-desktop
