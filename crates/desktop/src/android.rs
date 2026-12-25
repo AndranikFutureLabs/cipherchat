@@ -12,12 +12,11 @@ pub fn run(android_app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
     event_loop_builder.with_android_app(android_app);
     let event_loop = event_loop_builder.build()?;
 
-    let window = Arc::new(
+    let window = Arc::new(event_loop.create_window(
         winit::window::Window::default_attributes()
             .with_title("CipherChat")
-            .with_resizable(true)
-            .build(&event_loop)?,
-    );
+            .with_resizable(true),
+    )?);
 
     let egui_ctx = egui::Context::default();
     let mut egui_state = egui_winit::State::new(
@@ -70,7 +69,7 @@ pub fn run(android_app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
             let _ = egui_state.on_window_event(&window, &event);
             match event {
                 winit::event::WindowEvent::Resized(new_size) => {
-                    size = *new_size;
+                    size = new_size;
                     surface_config.width = size.width.max(1);
                     surface_config.height = size.height.max(1);
                     surface.configure(&device, &surface_config);
