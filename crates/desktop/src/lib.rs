@@ -5,5 +5,4 @@ pub mod app;
 pub mod audio;
 pub mod call;
 pub mod remote;
-pub mod rhost;
 pub mod ws;

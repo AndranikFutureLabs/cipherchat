@@ -1,26 +1,26 @@
-//! Remote-РґРѕСЃС‚СѓРї: РјРѕСЃС‚С‹ РјРµР¶РґСѓ HostSession/РїСЂРѕС‚РѕРєРѕР»РѕРј Рё WS-С‚СЂР°РЅСЃРїРѕСЂС‚РѕРј.
+﻿//! Remote-Р Т‘Р С•РЎРѓРЎвЂљРЎС“Р С—: Р СР С•РЎРѓРЎвЂљРЎвЂ№ Р СР ВµР В¶Р Т‘РЎС“ HostSession/Р С—РЎР‚Р С•РЎвЂљР С•Р С”Р С•Р В»Р С•Р С Р С‘ WS-РЎвЂљРЎР‚Р В°Р Р…РЎРѓР С—Р С•РЎР‚РЎвЂљР С•Р С.
 
 use base64::Engine as _;
 use cipherchat_remote_protocol::{ControllerToHost, HostToController, InputEvent};
 use serde_json::json;
 use uuid::Uuid;
 
-/// РћР±С‘СЂС‚РєР° WS-РєР°РЅР°Р»Р° РґР»СЏ С‚СЂР°РЅСЃРїРѕСЂС‚РЅС‹С… РЅСѓР¶Рґ remote-СЃРµСЃСЃРёР№.
+/// Р С›Р В±РЎвЂРЎР‚РЎвЂљР С”Р В° WS-Р С”Р В°Р Р…Р В°Р В»Р В° Р Т‘Р В»РЎРЏ РЎвЂљРЎР‚Р В°Р Р…РЎРѓР С—Р С•РЎР‚РЎвЂљР Р…РЎвЂ№РЎвЂ¦ Р Р…РЎС“Р В¶Р Т‘ remote-РЎРѓР ВµРЎРѓРЎРѓР С‘Р в„–.
 #[derive(Clone)]
 pub struct RemoteTransport {
-    /// РСЃС…РѕРґСЏС‰РёРµ WS-СЃРѕР±С‹С‚РёСЏ (JSON СЃС‚СЂРѕРєРё РІ РєР°РЅР°Р» РєР»РёРµРЅС‚Р°).
+    /// Р ВРЎРѓРЎвЂ¦Р С•Р Т‘РЎРЏРЎвЂ°Р С‘Р Вµ WS-РЎРѓР С•Р В±РЎвЂ№РЎвЂљР С‘РЎРЏ (JSON РЎРѓРЎвЂљРЎР‚Р С•Р С”Р С‘ Р Р† Р С”Р В°Р Р…Р В°Р В» Р С”Р В»Р С‘Р ВµР Р…РЎвЂљР В°).
     pub out: std::sync::mpsc::Sender<String>,
-    /// Р’С…РѕРґСЏС‰РёРµ СЃРѕР±С‹С‚РёСЏ РІРІРѕРґР° в†’ РѕС‡РµСЂРµРґСЊ СЃРµСЃСЃРёРё С…РѕСЃС‚Р° (РµСЃР»Рё РјС‹ С…РѕСЃС‚).
+    /// Р вЂ™РЎвЂ¦Р С•Р Т‘РЎРЏРЎвЂ°Р С‘Р Вµ РЎРѓР С•Р В±РЎвЂ№РЎвЂљР С‘РЎРЏ Р Р†Р Р†Р С•Р Т‘Р В° РІвЂ вЂ™ Р С•РЎвЂЎР ВµРЎР‚Р ВµР Т‘РЎРЉ РЎРѓР ВµРЎРѓРЎРѓР С‘Р С‘ РЎвЂ¦Р С•РЎРѓРЎвЂљР В° (Р ВµРЎРѓР В»Р С‘ Р СРЎвЂ№ РЎвЂ¦Р С•РЎРѓРЎвЂљ).
     pub host_input: Option<std::sync::mpsc::Sender<InputEvent>>,
 }
 
-/// Sink РґР»СЏ HostSession (РІС‹Р·С‹РІР°РµС‚СЃСЏ РёР· capture-РїРѕС‚РѕРєР°).
+/// Sink Р Т‘Р В»РЎРЏ HostSession (Р Р†РЎвЂ№Р В·РЎвЂ№Р Р†Р В°Р ВµРЎвЂљРЎРѓРЎРЏ Р С‘Р В· capture-Р С—Р С•РЎвЂљР С•Р С”Р В°).
 pub struct HostWsSink {
     pub target: Uuid,
     pub out: std::sync::mpsc::Sender<String>,
 }
 
-impl crate::rhost::FrameSink for HostWsSink {
+impl cipherchat_remote_host::session::FrameSink for HostWsSink {
     fn send(&self, msg: &HostToController) {
         let ev_type = match msg {
             HostToController::ScreenInfo { .. } => "remote:screen-info",
@@ -31,12 +31,12 @@ impl crate::rhost::FrameSink for HostWsSink {
             "type": ev_type,
             "payload": { "toUserId": self.target, "msg": msg }
         });
-        // Р¤РѕСЂРјР°С‚ UI-РєР°РЅР°Р»Р°: "ok:ws_event:<json>"
+        // Р В¤Р С•РЎР‚Р СР В°РЎвЂљ UI-Р С”Р В°Р Р…Р В°Р В»Р В°: "ok:ws_event:<json>"
         let _ = self.out.send(format!("ok:ws_event:{}", ev));
     }
 }
 
-/// РћС‚РїСЂР°РІРёС‚СЊ СЃРѕР±С‹С‚РёРµ РІРІРѕРґР° РєРѕРЅС‚СЂРѕР»С‘СЂРѕРј в†’ С…РѕСЃС‚Сѓ.
+/// Р С›РЎвЂљР С—РЎР‚Р В°Р Р†Р С‘РЎвЂљРЎРЉ РЎРѓР С•Р В±РЎвЂ№РЎвЂљР С‘Р Вµ Р Р†Р Р†Р С•Р Т‘Р В° Р С”Р С•Р Р…РЎвЂљРЎР‚Р С•Р В»РЎвЂРЎР‚Р С•Р С РІвЂ вЂ™ РЎвЂ¦Р С•РЎРѓРЎвЂљРЎС“.
 pub fn send_input(
     out: &std::sync::mpsc::Sender<String>,
     target: Uuid,
@@ -49,16 +49,16 @@ pub fn send_input(
     let _ = out.send(ev.to_string());
 }
 
-/// Р Р°Р·РѕР±СЂР°С‚СЊ РІС…РѕРґСЏС‰РµРµ remote-СЃРѕР±С‹С‚РёРµ РІ HostToController (РµСЃР»Рё СЌС‚Рѕ РєР°РґСЂ/ScreenInfo).
+/// Р В Р В°Р В·Р С•Р В±РЎР‚Р В°РЎвЂљРЎРЉ Р Р†РЎвЂ¦Р С•Р Т‘РЎРЏРЎвЂ°Р ВµР Вµ remote-РЎРѓР С•Р В±РЎвЂ№РЎвЂљР С‘Р Вµ Р Р† HostToController (Р ВµРЎРѓР В»Р С‘ РЎРЊРЎвЂљР С• Р С”Р В°Р Т‘РЎР‚/ScreenInfo).
 pub fn parse_host_msg(payload: &serde_json::Value) -> Option<HostToController> {
     serde_json::from_value(payload.get("msg")?.clone()).ok()
 }
 
-/// Р Р°Р·РѕР±СЂР°С‚СЊ remote:control РІ РєРѕРјР°РЅРґСѓ С…РѕСЃС‚Р° (РІРІРѕРґ/РјРѕРЅРёС‚РѕСЂ/Р±СѓС„РµСЂ/РєР°РґСЂ).
+/// Р В Р В°Р В·Р С•Р В±РЎР‚Р В°РЎвЂљРЎРЉ remote:control Р Р† Р С”Р С•Р СР В°Р Р…Р Т‘РЎС“ РЎвЂ¦Р С•РЎРѓРЎвЂљР В° (Р Р†Р Р†Р С•Р Т‘/Р СР С•Р Р…Р С‘РЎвЂљР С•РЎР‚/Р В±РЎС“РЎвЂћР ВµРЎР‚/Р С”Р В°Р Т‘РЎР‚).
 pub fn parse_host_command(
     payload: &serde_json::Value,
-) -> Option<crate::rhost::HostCommand> {
-    use crate::rhost::HostCommand;
+) -> Option<cipherchat_remote_host::HostCommand> {
+    use cipherchat_remote_host::HostCommand;
     let msg = payload.get("msg")?;
     if let Some(ev) = msg.get("Input") {
         let event: InputEvent = serde_json::from_value(ev.get("event")?.clone()).ok()?;
@@ -78,7 +78,7 @@ pub fn parse_host_command(
     None
 }
 
-/// РЎРµСЂРёР°Р»РёР·Р°С†РёСЏ ControllerToHost::SelectMonitor (РґР»СЏ РєРѕРЅС‚СЂРѕР»С‘СЂР°).
+/// Р РЋР ВµРЎР‚Р С‘Р В°Р В»Р С‘Р В·Р В°РЎвЂ Р С‘РЎРЏ ControllerToHost::SelectMonitor (Р Т‘Р В»РЎРЏ Р С”Р С•Р Р…РЎвЂљРЎР‚Р С•Р В»РЎвЂРЎР‚Р В°).
 pub fn select_monitor(out: &std::sync::mpsc::Sender<String>, target: Uuid, index: usize) {
     let ev = json!({
         "type": "remote:control",
@@ -88,7 +88,7 @@ pub fn select_monitor(out: &std::sync::mpsc::Sender<String>, target: Uuid, index
     let _ = out.send(ev.to_string());
 }
 
-/// egui Key в†’ Windows VK-РєРѕРґ.
+/// egui Key РІвЂ вЂ™ Windows VK-Р С”Р С•Р Т‘.
 pub fn egui_key_to_vk(key: egui::Key) -> Option<u32> {
     use egui::Key;
     Some(match key {
@@ -123,7 +123,7 @@ pub fn egui_key_to_vk(key: egui::Key) -> Option<u32> {
     })
 }
 
-/// egui-РјРѕРґРёС„РёРєР°С‚РѕСЂС‹ в†’ РїСЂРѕС‚РѕРєРѕР»СЊРЅС‹Рµ.
+/// egui-Р СР С•Р Т‘Р С‘РЎвЂћР С‘Р С”Р В°РЎвЂљР С•РЎР‚РЎвЂ№ РІвЂ вЂ™ Р С—РЎР‚Р С•РЎвЂљР С•Р С”Р С•Р В»РЎРЉР Р…РЎвЂ№Р Вµ.
 pub fn egui_mods(m: egui::Modifiers) -> cipherchat_remote_protocol::Modifiers {
     cipherchat_remote_protocol::Modifiers {
         shift: m.shift,
@@ -133,7 +133,7 @@ pub fn egui_mods(m: egui::Modifiers) -> cipherchat_remote_protocol::Modifiers {
     }
 }
 
-/// egui Key в†’ СЃРёРјРІРѕР» РґР»СЏ Text-РІРІРѕРґР° (Р»Р°С‚РёРЅРёС†Р°/С†РёС„СЂС‹), РѕСЃС‚Р°Р»СЊРЅРѕРµ вЂ” РїРѕ Text-СЃРѕР±С‹С‚РёСЏРј.
+/// egui Key РІвЂ вЂ™ РЎРѓР С‘Р СР Р†Р С•Р В» Р Т‘Р В»РЎРЏ Text-Р Р†Р Р†Р С•Р Т‘Р В° (Р В»Р В°РЎвЂљР С‘Р Р…Р С‘РЎвЂ Р В°/РЎвЂ Р С‘РЎвЂћРЎР‚РЎвЂ№), Р С•РЎРѓРЎвЂљР В°Р В»РЎРЉР Р…Р С•Р Вµ РІР‚вЂќ Р С—Р С• Text-РЎРѓР С•Р В±РЎвЂ№РЎвЂљР С‘РЎРЏР С.
 pub fn key_char(key: egui::Key) -> Option<char> {
     use egui::Key;
     Some(match key {
@@ -141,4 +141,5 @@ pub fn key_char(key: egui::Key) -> Option<char> {
         _ => return None,
     })
 }
+
 
