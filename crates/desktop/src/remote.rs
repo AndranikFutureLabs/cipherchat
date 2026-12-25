@@ -1,20 +1,20 @@
-//! Remote-доступ: мосты между HostSession/протоколом и WS-транспортом.
+﻿//! Remote-РґРѕСЃС‚СѓРї: РјРѕСЃС‚С‹ РјРµР¶РґСѓ HostSession/РїСЂРѕС‚РѕРєРѕР»РѕРј Рё WS-С‚СЂР°РЅСЃРїРѕСЂС‚РѕРј.
 
 use base64::Engine as _;
 use cipherchat_remote_protocol::{ControllerToHost, HostToController, InputEvent};
 use serde_json::json;
 use uuid::Uuid;
 
-/// Обёртка WS-канала для транспортных нужд remote-сессий.
+/// РћР±С‘СЂС‚РєР° WS-РєР°РЅР°Р»Р° РґР»СЏ С‚СЂР°РЅСЃРїРѕСЂС‚РЅС‹С… РЅСѓР¶Рґ remote-СЃРµСЃСЃРёР№.
 #[derive(Clone)]
 pub struct RemoteTransport {
-    /// Исходящие WS-события (JSON строки в канал клиента).
+    /// РСЃС…РѕРґСЏС‰РёРµ WS-СЃРѕР±С‹С‚РёСЏ (JSON СЃС‚СЂРѕРєРё РІ РєР°РЅР°Р» РєР»РёРµРЅС‚Р°).
     pub out: std::sync::mpsc::Sender<String>,
-    /// Входящие события ввода → очередь сессии хоста (если мы хост).
+    /// Р’С…РѕРґСЏС‰РёРµ СЃРѕР±С‹С‚РёСЏ РІРІРѕРґР° в†’ РѕС‡РµСЂРµРґСЊ СЃРµСЃСЃРёРё С…РѕСЃС‚Р° (РµСЃР»Рё РјС‹ С…РѕСЃС‚).
     pub host_input: Option<std::sync::mpsc::Sender<InputEvent>>,
 }
 
-/// Sink для HostSession (вызывается из capture-потока).
+/// Sink РґР»СЏ HostSession (РІС‹Р·С‹РІР°РµС‚СЃСЏ РёР· capture-РїРѕС‚РѕРєР°).
 pub struct HostWsSink {
     pub target: Uuid,
     pub out: std::sync::mpsc::Sender<String>,
@@ -31,12 +31,12 @@ impl cipherchat_remote_host::session::FrameSink for HostWsSink {
             "type": ev_type,
             "payload": { "toUserId": self.target, "msg": msg }
         });
-        // Формат UI-канала: "ok:ws_event:<json>"
+        // Р¤РѕСЂРјР°С‚ UI-РєР°РЅР°Р»Р°: "ok:ws_event:<json>"
         let _ = self.out.send(format!("ok:ws_event:{}", ev));
     }
 }
 
-/// Отправить событие ввода контролёром → хосту.
+/// РћС‚РїСЂР°РІРёС‚СЊ СЃРѕР±С‹С‚РёРµ РІРІРѕРґР° РєРѕРЅС‚СЂРѕР»С‘СЂРѕРј в†’ С…РѕСЃС‚Сѓ.
 pub fn send_input(
     out: &std::sync::mpsc::Sender<String>,
     target: Uuid,
@@ -49,16 +49,16 @@ pub fn send_input(
     let _ = out.send(ev.to_string());
 }
 
-/// Разобрать входящее remote-событие в HostToController (если это кадр/ScreenInfo).
+/// Р Р°Р·РѕР±СЂР°С‚СЊ РІС…РѕРґСЏС‰РµРµ remote-СЃРѕР±С‹С‚РёРµ РІ HostToController (РµСЃР»Рё СЌС‚Рѕ РєР°РґСЂ/ScreenInfo).
 pub fn parse_host_msg(payload: &serde_json::Value) -> Option<HostToController> {
     serde_json::from_value(payload.get("msg")?.clone()).ok()
 }
 
-/// Разобрать remote:control в команду хоста (ввод/монитор/буфер/кадр).
+/// Р Р°Р·РѕР±СЂР°С‚СЊ remote:control РІ РєРѕРјР°РЅРґСѓ С…РѕСЃС‚Р° (РІРІРѕРґ/РјРѕРЅРёС‚РѕСЂ/Р±СѓС„РµСЂ/РєР°РґСЂ).
 pub fn parse_host_command(
     payload: &serde_json::Value,
-) -> Option<cipherchat_remote_host::HostCommand> {
-    use cipherchat_remote_host::HostCommand;
+) -> Option<crate::rhost::HostCommand> {
+    use crate::rhost::HostCommand;
     let msg = payload.get("msg")?;
     if let Some(ev) = msg.get("Input") {
         let event: InputEvent = serde_json::from_value(ev.get("event")?.clone()).ok()?;
@@ -78,7 +78,7 @@ pub fn parse_host_command(
     None
 }
 
-/// Сериализация ControllerToHost::SelectMonitor (для контролёра).
+/// РЎРµСЂРёР°Р»РёР·Р°С†РёСЏ ControllerToHost::SelectMonitor (РґР»СЏ РєРѕРЅС‚СЂРѕР»С‘СЂР°).
 pub fn select_monitor(out: &std::sync::mpsc::Sender<String>, target: Uuid, index: usize) {
     let ev = json!({
         "type": "remote:control",
@@ -88,7 +88,7 @@ pub fn select_monitor(out: &std::sync::mpsc::Sender<String>, target: Uuid, index
     let _ = out.send(ev.to_string());
 }
 
-/// egui Key → Windows VK-код.
+/// egui Key в†’ Windows VK-РєРѕРґ.
 pub fn egui_key_to_vk(key: egui::Key) -> Option<u32> {
     use egui::Key;
     Some(match key {
@@ -123,7 +123,7 @@ pub fn egui_key_to_vk(key: egui::Key) -> Option<u32> {
     })
 }
 
-/// egui-модификаторы → протокольные.
+/// egui-РјРѕРґРёС„РёРєР°С‚РѕСЂС‹ в†’ РїСЂРѕС‚РѕРєРѕР»СЊРЅС‹Рµ.
 pub fn egui_mods(m: egui::Modifiers) -> cipherchat_remote_protocol::Modifiers {
     cipherchat_remote_protocol::Modifiers {
         shift: m.shift,
@@ -133,7 +133,7 @@ pub fn egui_mods(m: egui::Modifiers) -> cipherchat_remote_protocol::Modifiers {
     }
 }
 
-/// egui Key → символ для Text-ввода (латиница/цифры), остальное — по Text-событиям.
+/// egui Key в†’ СЃРёРјРІРѕР» РґР»СЏ Text-РІРІРѕРґР° (Р»Р°С‚РёРЅРёС†Р°/С†РёС„СЂС‹), РѕСЃС‚Р°Р»СЊРЅРѕРµ вЂ” РїРѕ Text-СЃРѕР±С‹С‚РёСЏРј.
 pub fn key_char(key: egui::Key) -> Option<char> {
     use egui::Key;
     Some(match key {
@@ -141,3 +141,4 @@ pub fn key_char(key: egui::Key) -> Option<char> {
         _ => return None,
     })
 }
+
