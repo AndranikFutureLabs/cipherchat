@@ -1075,7 +1075,6 @@ version = "0.2.0"
 dependencies = [
  "android-activity 0.6.1",
  "anyhow",
- "arboard",
  "base64 0.22.1",
  "bytes",
  "chrono",
