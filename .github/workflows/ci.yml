@@ -110,7 +110,8 @@ jobs:
         run: |
           NDK=$ANDROID_NDK_ROOT
           for ABI in aarch64-linux-android armv7-linux-androideabi x86_64-linux-android; do
-            echo "CARGO_TARGET_${ABI^^/-/_}_RUSTFLAGS=-L $NDK/sources/cxx-stl/llvm-libc++/libs/$ABI -lc++_static -lc++abi" >> $GITHUB_ENV
+            ABI_UP=$(echo $ABI | tr '[a-z]-' 'A-Z_')
+            echo "CARGO_TARGET_${ABI_UP}_RUSTFLAGS=-L $NDK/sources/cxx-stl/llvm-libc++/libs/$ABI -lc++_static -lc++abi" >> $GITHUB_ENV
           done
       - name: Build APK (arm64 + armv7 + x86_64)
         run: cargo apk build --release -p cipherchat-desktop
