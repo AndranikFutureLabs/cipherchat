@@ -112,7 +112,7 @@ jobs:
           for ABI in aarch64-linux-android armv7-linux-androideabi x86_64-linux-android; do
             ABI_UP=${ABI^^}
             ABI_UP=${ABI_UP//-/_}
-            echo "CARGO_TARGET_${ABI_UP}_RUSTFLAGS=-L $NDK/sources/cxx-stl/llvm-libc++/libs/$ABI -lc++_static -lc++abi" >> $GITHUB_ENV
+            echo "CARGO_TARGET_${ABI_UP}_RUSTFLAGS=-L $NDK/sources/cxx-stl/llvm-libc++/libs/$ABI -lc++_static -lc++abi -lunwind" >> $GITHUB_ENV
           done
       - name: Build APK (arm64 + armv7 + x86_64)
         run: cargo apk build --release -p cipherchat-desktop
