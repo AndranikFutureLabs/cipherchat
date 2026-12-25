@@ -32,7 +32,7 @@ tracing = { workspace = true }
 webrtc = { workspace = true }
 cpal = { workspace = true }
 
-# Desktop: eframe (glow; на машинах без GPU — Mesa dll рядом с exe) + захват экрана
+# Desktop (eframe glow; machines without GPU: bundled Mesa dlls next to exe)
 [target.'cfg(not(target_os = "android"))'.dependencies]
 eframe = { workspace = true }
 cipherchat-remote-host = { path = "../remote-host" }
@@ -40,13 +40,11 @@ cipherchat-remote-host = { path = "../remote-host" }
 [target.'cfg(target_os = "windows")'.build-dependencies]
 winresource = "0.1"
 
-# Android: ручной egui-wgpu + egui-winit + winit (native activity)
+# Android: manual egui-wgpu + egui-winit + winit (native activity)
 [target.'cfg(target_os = "android")'.dependencies]
 egui-wgpu = "0.29"
-egui-winit = { version = "0.29", default-features = false, features = ["android-native-activity"] }
-android-activity = { version = "=0.6.1", features = ["native-activity"] }
-wgpu = "22"
-pollster = "0.3"
+egui-winit = { version = "0.29", default-features = false }
+android-activity = { version = "0.6.1", features = ["native-activity"] }
 wgpu = "22"
 pollster = "0.3"
 
