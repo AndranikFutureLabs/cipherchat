@@ -35,9 +35,7 @@ fn load_icon(png: &[u8]) -> egui::IconData {
     }
 }
 
-// ── Android: native activity через eframe::NativeOptions.android_app ──
-#[cfg(target_os = "android")]
-use cipherchat_desktop::app::App;
+// ── Android: eframe 0.28 поддерживает android_app в NativeOptions ──
 #[cfg(target_os = "android")]
 use winit::platform::android::activity::AndroidApp;
 
