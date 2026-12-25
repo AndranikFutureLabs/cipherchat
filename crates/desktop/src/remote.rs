@@ -1,4 +1,4 @@
-﻿//! Remote-Р Т‘Р С•РЎРѓРЎвЂљРЎС“Р С—: Р СР С•РЎРѓРЎвЂљРЎвЂ№ Р СР ВµР В¶Р Т‘РЎС“ HostSession/Р С—РЎР‚Р С•РЎвЂљР С•Р С”Р С•Р В»Р С•Р С Р С‘ WS-РЎвЂљРЎР‚Р В°Р Р…РЎРѓР С—Р С•РЎР‚РЎвЂљР С•Р С.
+//! Remote-Р Т‘Р С•РЎРѓРЎвЂљРЎС“Р С—: Р СР С•РЎРѓРЎвЂљРЎвЂ№ Р СР ВµР В¶Р Т‘РЎС“ HostSession/Р С—РЎР‚Р С•РЎвЂљР С•Р С”Р С•Р В»Р С•Р С Р С‘ WS-РЎвЂљРЎР‚Р В°Р Р…РЎРѓР С—Р С•РЎР‚РЎвЂљР С•Р С.
 
 use base64::Engine as _;
 use cipherchat_remote_protocol::{ControllerToHost, HostToController, InputEvent};
@@ -57,8 +57,8 @@ pub fn parse_host_msg(payload: &serde_json::Value) -> Option<HostToController> {
 /// Р В Р В°Р В·Р С•Р В±РЎР‚Р В°РЎвЂљРЎРЉ remote:control Р Р† Р С”Р С•Р СР В°Р Р…Р Т‘РЎС“ РЎвЂ¦Р С•РЎРѓРЎвЂљР В° (Р Р†Р Р†Р С•Р Т‘/Р СР С•Р Р…Р С‘РЎвЂљР С•РЎР‚/Р В±РЎС“РЎвЂћР ВµРЎР‚/Р С”Р В°Р Т‘РЎР‚).
 pub fn parse_host_command(
     payload: &serde_json::Value,
-) -> Option<cipherchat_remote_host::HostCommand> {
-    use cipherchat_remote_host::HostCommand;
+) -> Option<crate::rhost::HostCommand> {
+    use crate::rhost::HostCommand;
     let msg = payload.get("msg")?;
     if let Some(ev) = msg.get("Input") {
         let event: InputEvent = serde_json::from_value(ev.get("event")?.clone()).ok()?;

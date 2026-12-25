@@ -1,4 +1,4 @@
-﻿//! Р СџРЎР‚Р С‘Р В»Р С•Р В¶Р ВµР Р…Р С‘Р Вµ CipherChat: РЎРЊР С”РЎР‚Р В°Р Р…РЎвЂ№ Auth РІвЂ вЂ™ Chats РІвЂ вЂ™ Chat.
+//! Р СџРЎР‚Р С‘Р В»Р С•Р В¶Р ВµР Р…Р С‘Р Вµ CipherChat: РЎРЊР С”РЎР‚Р В°Р Р…РЎвЂ№ Auth РІвЂ вЂ™ Chats РІвЂ вЂ™ Chat.
 
 use egui::{Color32, RichText, TextureHandle};
 use serde_json::json;
@@ -230,6 +230,7 @@ impl App {
     }
 }
 
+#[cfg(not(target_os = "android"))]
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.update_view(ctx);
