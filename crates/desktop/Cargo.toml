@@ -43,7 +43,7 @@ winresource = "0.1"
 # Android: manual egui-wgpu + egui-winit + winit (native activity)
 [target.'cfg(target_os = "android")'.dependencies]
 egui-wgpu = "0.29"
-egui-winit = { version = "0.29", default-features = false }
+egui-winit = "0.29"
 android-activity = { version = "0.6.1", features = ["native-activity"] }
 wgpu = "22"
 pollster = "0.3"
