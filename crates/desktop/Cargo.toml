@@ -30,12 +30,12 @@ base64 = "0.22"
 bytes = { workspace = true }
 tracing = { workspace = true }
 webrtc = { workspace = true }
-cpal = { workspace = true }
 
 # Desktop (eframe glow; machines without GPU: bundled Mesa dlls next to exe)
 [target.'cfg(not(target_os = "android"))'.dependencies]
 eframe = { workspace = true }
 cipherchat-remote-host = { path = "../remote-host" }
+cpal = { workspace = true }
 
 [target.'cfg(target_os = "windows")'.build-dependencies]
 winresource = "0.1"
