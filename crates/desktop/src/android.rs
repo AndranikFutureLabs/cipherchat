@@ -10,7 +10,7 @@ use std::sync::Arc;
 pub fn run(android_app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
     let mut event_loop_builder = winit::event_loop::EventLoop::<()>::with_user_event();
     event_loop_builder.with_android_app(android_app);
-    let event_loop = event_loop_builder.build()?;
+    let event_loop = event_loop_builder.build();
 
     let window = Arc::new(event_loop.create_window(
         winit::window::Window::default_attributes()
