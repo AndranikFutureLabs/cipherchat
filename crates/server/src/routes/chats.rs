@@ -22,7 +22,7 @@ pub async fn search_users(auth: AuthUser, State(state): State<AppState>, Query(q
     let like = format!("%{}%", q.q.replace('%', ""));
     let rows = sqlx::query(
         "SELECT id, display_name, username, avatar_url, name_color FROM users
-         WHERE id <> $1 AND (display_name ILIKE $2 OR username ILIKE $2) LIMIT 20")
+         WHERE id <> $1 AND (display_name ILIKE $2 OR username ILIKE $2 OR email ILIKE $2) LIMIT 20")
         .bind(auth.user_id).bind(&like).fetch_all(&*state.pool).await.unwrap();
     Json(json!(rows.iter().map(|r| json!({
         "id": r.get::<Uuid, _>("id"),

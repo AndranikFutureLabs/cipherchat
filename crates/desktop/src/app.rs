@@ -258,6 +258,10 @@ impl App {
             Screen::Chat(id) => self.ui_chat(ctx, id),
             Screen::Remote => self.ui_remote(ctx),
             Screen::Ai => {
+                if self.ai.back {
+                    self.ai.back = false;
+                    self.screen = Screen::Chats;
+                }
                 let req = self.ai.ui(ctx);
                 if let Some((kind, body)) = req {
                     let api = self.clone_api();
@@ -776,7 +780,7 @@ impl App {
     fn ui_remote(&mut self, ctx: &egui::Context) {
         egui::TopBottomPanel::top("remote_top").show(ctx, |ui| {
             ui.horizontal(|ui| {
-                if ui.button("РІвЂ С’").clicked() {
+                if ui.button("◀ К чатам").clicked() {
                     self.stop_host();
                     self.screen = Screen::Chats;
                 }
@@ -806,7 +810,7 @@ impl App {
                 let monitors = self.remote_screen_info.clone().unwrap_or_default();
                 egui::ComboBox::from_label("Монитор")
                     .selected_text(if monitors.is_empty() {
-                        "РІР‚вЂќ".into()
+                        "—".into()
                     } else {
                         let m = &monitors[sel_monitor.min(monitors.len() - 1)];
                         format!("#{} {}x{} (DPI {:.2})", m.index, m.width, m.height, m.dpi_scale)

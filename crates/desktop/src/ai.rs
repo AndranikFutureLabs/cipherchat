@@ -25,6 +25,8 @@ pub struct AiStudio {
     pub md_cache: egui_commonmark::CommonMarkCache,
     /// Показывать исходный markdown (переключатель).
     pub show_source: bool,
+    /// Нажали «К чатам».
+    pub back: bool,
 }
 
 impl Default for AiStudio {
@@ -42,6 +44,7 @@ impl Default for AiStudio {
             error: String::new(),
             md_cache: Default::default(),
             show_source: false,
+            back: false,
         }
     }
 }
@@ -56,6 +59,11 @@ impl AiStudio {
                 ui.selectable_value(&mut self.tab, AiTab::Article, "🔗 Статья по ссылке");
                 ui.selectable_value(&mut self.tab, AiTab::Image, "🎨 Картинка");
                 ui.selectable_value(&mut self.tab, AiTab::Text, "📝 Текст-ИИ");
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button("◀ К чатам").clicked() {
+                        self.back = true;
+                    }
+                });
             });
         });
         let mut req: Option<(&'static str, serde_json::Value)> = None;
