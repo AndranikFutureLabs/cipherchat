@@ -1,4 +1,4 @@
-//! AI Studio (egui): статья по ссылке → markdown, генерация картинок Pollinations.
+//! AI Studio (egui): статья по ссылке → markdown, картинки Pollinations, текст-ИИ.
 
 use egui::{Color32, RichText};
 use serde_json::json;
@@ -21,6 +21,10 @@ pub struct AiStudio {
     pub image_url: String,
     pub busy: bool,
     pub error: String,
+    /// Кэш отрисовки markdown (картинки, стили).
+    pub md_cache: egui_commonmark::CommonMarkCache,
+    /// Показывать исходный markdown (переключатель).
+    pub show_source: bool,
 }
 
 impl Default for AiStudio {
@@ -36,6 +40,8 @@ impl Default for AiStudio {
             image_url: String::new(),
             busy: false,
             error: String::new(),
+            md_cache: Default::default(),
+            show_source: false,
         }
     }
 }
@@ -45,7 +51,7 @@ impl AiStudio {
     pub fn ui(&mut self, ctx: &egui::Context) -> Option<(&'static str, serde_json::Value)> {
         egui::TopBottomPanel::top("ai_top").show(ctx, |ui| {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("✨ AI Studio").size(18.0).strong());
+                ui.label(egui::RichText::new("✨ AI Studio").size(18.0).strong());
                 ui.separator();
                 ui.selectable_value(&mut self.tab, AiTab::Article, "🔗 Статья по ссылке");
                 ui.selectable_value(&mut self.tab, AiTab::Image, "🎨 Картинка");
@@ -68,6 +74,31 @@ impl AiStudio {
                             req = Some(("article", json!({ "url": self.url.clone() })));
                         }
                     });
+                }
+                AiTab::Image => {
+                    ui.horizontal(|ui| {
+                        ui.label("Промт:");
+                        ui.add(egui::TextEdit::singleline(&mut self.prompt)
+                            .hint_text("что нарисовать").desired_width(ui.available_width() - 160.0));
+                        egui::ComboBox::from_label("Размер")
+                            .selected_text(&self.size)
+                            .show_ui(ui, |ui| {
+                                for s in ["1024x1024", "1792x1024", "1024x1792"] {
+                                    ui.selectable_value(&mut self.size, s.to_string(), s);
+                                }
+                            });
+                        if ui.add_enabled(!self.busy && !self.prompt.is_empty(), egui::Button::new("🎨 Генерировать"))
+                            .clicked()
+                        {
+                            self.busy = true;
+                            self.error.clear();
+                            req = Some(("image", json!({ "prompt": self.prompt.clone(), "size": self.size.clone() })));
+                        }
+                    });
+                    if !self.image_url.is_empty() {
+                        ui.add_space(8.0);
+                        ui.label(egui::RichText::new(&self.image_url).small().color(Color32::LIGHT_BLUE));
+                    }
                 }
                 AiTab::Text => {
                     ui.horizontal(|ui| {
@@ -98,46 +129,37 @@ impl AiStudio {
                         .hint_text("Вставь текст для обработки…")
                         .desired_rows(8).desired_width(ui.available_width()));
                 }
-                AiTab::Image => {
-                    ui.horizontal(|ui| {
-                        ui.label("Промт:");
-                        ui.add(egui::TextEdit::singleline(&mut self.prompt)
-                            .hint_text("что нарисовать").desired_width(ui.available_width() - 160.0));
-                        egui::ComboBox::from_label("Размер")
-                            .selected_text(&self.size)
-                            .show_ui(ui, |ui| {
-                                for s in ["1024x1024", "1792x1024", "1024x1792"] {
-                                    ui.selectable_value(&mut self.size, s.to_string(), s);
-                                }
-                            });
-                        if ui.add_enabled(!self.busy && !self.prompt.is_empty(), egui::Button::new("🎨 Генерировать"))
-                            .clicked()
-                        {
-                            self.busy = true;
-                            self.error.clear();
-                            req = Some(("image", json!({ "prompt": self.prompt.clone(), "size": self.size.clone() })));
-                        }
-                    });
-                    if !self.image_url.is_empty() {
-                        ui.add_space(8.0);
-                        ui.label(RichText::new(&self.image_url).small().color(Color32::LIGHT_BLUE));
-                    }
-                }
             }
             ui.separator();
             if self.busy {
                 ui.spinner();
             }
             if !self.error.is_empty() {
-                ui.label(RichText::new(&self.error).color(Color32::RED));
+                ui.label(egui::RichText::new(&self.error).color(Color32::RED));
             }
             if !self.result.is_empty() {
                 ui.add_space(8.0);
-                ui.label(RichText::new("Результат (Markdown):").strong());
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    ui.add(egui::TextEdit::multiline(&mut self.result)
-                        .desired_rows(16).desired_width(ui.available_width()));
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new("Пост (Markdown):").strong());
+                    if ui.small_button(self.show_source.then(|| "👁 Красиво").unwrap_or("📝 Исходник")).clicked() {
+                        self.show_source = !self.show_source;
+                    }
+                    if ui.small_button("📋 Копировать").clicked() {
+                        ui.output_mut(|o| o.copied_text = self.result.clone());
+                    }
                 });
+                if self.show_source {
+                    egui::ScrollArea::vertical().show(ui, |ui| {
+                        ui.add(egui::TextEdit::multiline(&mut self.result)
+                            .desired_rows(16).desired_width(ui.available_width()));
+                    });
+                } else {
+                    // Красивый markdown-вывод (как в старом приложении).
+                    egui::ScrollArea::vertical().show(ui, |ui| {
+                        egui_commonmark::CommonMarkViewer::new()
+                            .show(ui, &mut self.md_cache, &self.result);
+                    });
+                }
             }
         });
         req

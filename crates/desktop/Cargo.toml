@@ -35,6 +35,7 @@ webrtc = { workspace = true }
 [target.'cfg(not(target_os = "android"))'.dependencies]
 eframe = { workspace = true }
 egui_extras = { workspace = true }
+egui_commonmark = "0.18"
 cipherchat-remote-host = { path = "../remote-host" }
 cpal = { workspace = true }
 
