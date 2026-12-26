@@ -606,9 +606,9 @@ impl App {
                 });
             }
             ui.separator();
-            // Каталог каналов: discover + Р С—Р С•Р Т‘Р С—Р С‘РЎРѓР С”Р В°.
+            // Каталог каналов: discover + подписка.
             ui.horizontal(|ui| {
-                ui.label(RichText::new("СЂСџРЉС’ Каталог каналов:").strong());
+                ui.label(RichText::new("🗂 Каталог каналов:").strong());
                 if ui.small_button("Обновить каталог").clicked() || self.discover.is_empty() {
                     let api = self.clone_api();
                     let tx = self.ui_events_tx.clone();
