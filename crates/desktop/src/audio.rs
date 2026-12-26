@@ -1,4 +1,4 @@
-//! РђСѓРґРёРѕ Р·РІРѕРЅРєРѕРІ: desktop (cpal). РќР° Android вЂ” Р·Р°РіР»СѓС€РєР° (Р°СѓРґРёРѕ Р·РІРѕРЅРєРѕРІ РґРѕР±Р°РІРёРј С‡РµСЂРµР· oboe).
+//! Аудио звонков: desktop (cpal). На Android — заглушка (аудио звонков добавим через oboe).
 
 #[cfg(not(target_os = "android"))]
 mod real {
@@ -29,7 +29,7 @@ mod real {
             let device = match host.default_input_device() {
                 Some(d) => d,
                 None => {
-                    tracing::warn!("РЅРµС‚ РјРёРєСЂРѕС„РѕРЅР°");
+                    tracing::warn!("нет микрофона");
                     return;
                 }
             };
@@ -95,7 +95,7 @@ mod real {
         std::thread::spawn(move || {
             let host = cpal::default_host();
             let Some(device) = host.default_output_device() else {
-                tracing::warn!("РЅРµС‚ Р°СѓРґРёРѕРІС‹С…РѕРґР°");
+                tracing::warn!("нет аудиовыхода");
                 return;
             };
             let config = cpal::StreamConfig {
@@ -152,12 +152,12 @@ mod stub {
     }
 
     pub fn start_mic(_sink: impl Fn(Vec<u8>) + Send + 'static) -> Result<AudioStreams> {
-        // РђСѓРґРёРѕ Р·РІРѕРЅРєРѕРІ РЅР° Android вЂ” С‡РµСЂРµР· oboe (СЃР»РµРґСѓСЋС‰Р°СЏ РёС‚РµСЂР°С†РёСЏ).
-        anyhow::bail!("Р°СѓРґРёРѕ Р·РІРѕРЅРєРѕРІ РЅР° Android РїРѕРєР° РЅРµ РїРѕРґРґРµСЂР¶РёРІР°РµС‚СЃСЏ")
+        // Аудио звонков на Android — через oboe (следующая итерация).
+        anyhow::bail!("аудио звонков на Android пока не поддерживается")
     }
 
     pub fn start_speaker(_source: std::sync::mpsc::Receiver<Vec<u8>>) -> Result<AudioStreams> {
-        anyhow::bail!("Р°СѓРґРёРѕ Р·РІРѕРЅРєРѕРІ РЅР° Android РїРѕРєР° РЅРµ РїРѕРґРґРµСЂР¶РёРІР°РµС‚СЃСЏ")
+        anyhow::bail!("аудио звонков на Android пока не поддерживается")
     }
 }
 

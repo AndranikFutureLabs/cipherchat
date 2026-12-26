@@ -1,4 +1,4 @@
-//! Р СџРЎР‚Р С‘Р В»Р С•Р В¶Р ВµР Р…Р С‘Р Вµ CipherChat: РЎРЊР С”РЎР‚Р В°Р Р…РЎвЂ№ Auth РІвЂ вЂ™ Chats РІвЂ вЂ™ Chat.
+//! Приложение CipherChat: экраны Auth → Chats → Chat.
 
 use egui::{Color32, RichText, TextureHandle};
 use serde_json::json;
@@ -57,11 +57,11 @@ pub struct App {
 
     // remote
     pub host_session: Option<HostSession>,
-    /// WS-Р С•РЎвЂљР С—РЎР‚Р В°Р Р†Р С‘РЎвЂљР ВµР В»РЎРЉ Р Т‘Р В»РЎРЏ remote (РЎвЂљРЎР‚Р В°Р Р…РЎРѓР С—Р С•РЎР‚РЎвЂљ).
+    /// WS-отправитель для remote (транспорт).
     pub remote_tx: Option<std::sync::mpsc::Sender<String>>,
     pub remote_target: Option<Uuid>,
     pub remote_target_str: String,
-    pub remote_frame: Option<Vec<u8>>, // Р С—Р С•РЎРѓР В»Р ВµР Т‘Р Р…Р С‘Р в„– JPEG
+    pub remote_frame: Option<Vec<u8>>, // последний JPEG
     pub remote_frame_tex: Option<TextureHandle>,
     pub remote_screen_info: Option<Vec<cipherchat_remote_protocol::MonitorInfo>>,
     pub remote_selected_monitor: usize,
@@ -84,17 +84,17 @@ pub struct App {
     pub incoming_call: Option<Uuid>,
     pub incoming_offer: Option<String>,
     pub call_tx: Option<tokio::sync::mpsc::UnboundedSender<String>>,
-    /// Data channel Р В°Р С”РЎвЂљР С‘Р Р†Р Р…Р С•Р С–Р С• Р В·Р Р†Р С•Р Р…Р С”Р В°.
+    /// Data channel активного звонка.
     pub dc: Option<Arc<webrtc::data_channel::RTCDataChannel>>,
     /// Р СџРЎР‚Р С‘РЎвЂР С data channel Р С•РЎвЂљ webrtc-rs.
     pub dc_rx: Option<std::sync::mpsc::Receiver<Arc<webrtc::data_channel::RTCDataChannel>>>,
-    /// Р С’РЎС“Р Т‘Р С‘Р С•-Р С—Р С•РЎвЂљР С•Р С”Р С‘ РЎвЂљР ВµР С”РЎС“РЎвЂ°Р ВµР С–Р С• Р В·Р Р†Р С•Р Р…Р С”Р В°.
+    /// Аудио-потоки текущего звонка.
     pub audio: Option<crate::audio::AudioStreams>,
 }
 
 type Tx = std::sync::mpsc::Sender<String>;
 
-/// POST РЎРѓ Р В°Р Р†РЎвЂљР С•РЎР‚Р С‘Р В·Р В°РЎвЂ Р С‘Р ВµР в„–, Р С•РЎвЂљР Р†Р ВµРЎвЂљ РІР‚вЂќ serde_json::Value.
+/// POST с авторизацией, ответ — serde_json::Value.
 async fn api_post(api: &Api, path: &str, body: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let token = api.token.read().unwrap().clone().unwrap_or_default();
     let resp = api.http
@@ -238,8 +238,8 @@ impl eframe::App for App {
 }
 
 impl App {
-    /// РћР±С‰Р°СЏ РѕС‚СЂРёСЃРѕРІРєР° РєР°РґСЂР°: РёСЃРїРѕР»СЊР·СѓРµС‚СЃСЏ eframe (desktop) Рё СЂСѓС‡РЅС‹Рј
-    /// winit-Р»СѓРїРѕРј РЅР° Android.
+    /// Общая отрисовка кадра: используется eframe (desktop) и ручным
+    /// winit-лупом на Android.
     pub fn update_view(&mut self, ctx: &egui::Context) {
         // Р СћРЎвЂР СР Р…Р В°РЎРЏ РЎвЂљР ВµР СР В° + РЎвЂћР С‘РЎР‚Р СР ВµР Р…Р Р…РЎвЂ№Р в„– Р В°Р С”РЎвЂ Р ВµР Р…РЎвЂљ.
         let mut visuals = egui::Visuals::dark();
@@ -299,9 +299,9 @@ impl App {
             "registered" | "login_code" => {
                 self.pending_code = true;
                 self.status = if data.is_empty() {
-                    "Р С™Р С•Р Т‘ Р С•РЎвЂљР С—РЎР‚Р В°Р Р†Р В»Р ВµР Р… Р Р…Р В° email".into()
+                    "Код отправлен на email".into()
                 } else {
-                    format!("Dev-Р С”Р С•Р Т‘: {data}")
+                    format!("Dev-код: {data}")
                 };
             }
             "authed" => {
@@ -315,7 +315,7 @@ impl App {
                 self.rt.spawn(async move {
                     let _ = api.publish_key(&pk).await;
                 });
-                // Р РЋР Р†Р С•Р в„– id (Р Т‘Р В»РЎРЏ РЎР‚Р В°РЎРѓРЎв‚¬Р С‘РЎвЂћРЎР‚Р С•Р Р†Р С”Р С‘ РЎРѓР Р†Р С•Р С‘РЎвЂ¦ РЎРѓР С•Р С•Р В±РЎвЂ°Р ВµР Р…Р С‘Р в„–).
+                // Свой id (для расшифровки своих сообщений).
                 let api = self.clone_api();
                 let tx = self.ui_events_tx.clone();
                 self.rt.spawn(async move {
@@ -370,13 +370,13 @@ impl App {
                 self.ai.image_url = data.to_string();
             }
             "ws_connected" => {
-                self.status = "WS Р С—Р С•Р Т‘Р С”Р В»РЎР‹РЎвЂЎРЎвЂР Р…".into();
-                // remote-РЎвЂљРЎР‚Р В°Р Р…РЎРѓР С—Р С•РЎР‚РЎвЂљ Р С‘РЎРѓР С—Р С•Р В»РЎРЉР В·РЎС“Р ВµРЎвЂљ РЎвЂљР С•РЎвЂљ Р В¶Р Вµ WS-Р С”Р В°Р Р…Р В°Р В» РЎРѓР С•Р В±РЎвЂ№РЎвЂљР С‘Р в„–,
-                // Р Р…Р С• РЎвЂљРЎР‚Р ВµР В±РЎС“Р ВµРЎвЂљ РЎРѓР С•Р В±РЎРѓРЎвЂљР Р†Р ВµР Р…Р Р…РЎвЂ№Р в„– mpsc Р Т‘Р В»РЎРЏ capture-Р С—Р С•РЎвЂљР С•Р С”Р В°.
+                self.status = "WS подключён".into();
+                // remote-транспорт использует тот же WS-канал событий,
+                // но требует собственный mpsc для capture-потока.
             }
             "ws_event" => self.handle_ws_event(data),
             "remote_started" => {
-                self.remote_status = "Р В Р В°Р В·Р Т‘Р В°РЎвЂР С РЎРЊР С”РЎР‚Р В°Р Р…".into();
+                self.remote_status = "Раздаём экран".into();
             }
             _ => {}
         }
@@ -441,7 +441,7 @@ impl App {
             .frame(egui::Frame::none().fill(Color32::from_rgb(13, 18, 32)))
             .show(ctx, |ui| {
                 ui.add_space(40.0);
-                // Р СћРЎвЂР СР Р…Р В°РЎРЏ Р С”Р В°РЎР‚РЎвЂљР С•РЎвЂЎР С”Р В° Р С—Р С• РЎвЂ Р ВµР Р…РЎвЂљРЎР‚РЎС“.
+                // Тёмная карточка по центру.
                 egui::Frame::none()
                     .fill(Color32::from_rgb(23, 30, 48))
                     .rounding(18.0)
@@ -456,7 +456,7 @@ impl App {
                             ui.label(RichText::new("CHAT")
                                 .size(32.0).strong().color(Color32::WHITE));
                             ui.add_space(4.0);
-                            ui.label(RichText::new("E2E-Р СР ВµРЎРѓРЎРѓР ВµР Р…Р Т‘Р В¶Р ВµРЎР‚ Р Р…Р В° Rust").small()
+                            ui.label(RichText::new("E2E-мессенджер на Rust").small()
                                 .color(Color32::from_rgb(154, 167, 189)));
                             ui.add_space(22.0);
                         });
@@ -466,17 +466,17 @@ impl App {
                             .hint_text("Email").desired_width(w));
                         ui.add_space(8.0);
                         ui.add(egui::TextEdit::singleline(&mut self.display_name)
-                            .hint_text("Р ВР СРЎРЏ (Р Т‘Р В»РЎРЏ РЎР‚Р ВµР С–Р С‘РЎРѓРЎвЂљРЎР‚Р В°РЎвЂ Р С‘Р С‘)").desired_width(w));
+                            .hint_text("Имя (для регистрации)").desired_width(w));
                         ui.add_space(8.0);
                         if self.use_code_auth {
                             if self.pending_code {
                                 ui.add(egui::TextEdit::singleline(&mut self.code)
-                                    .hint_text("Р С™Р С•Р Т‘ Р С‘Р В· Р С—Р С‘РЎРѓРЎРЉР СР В°").desired_width(w));
+                                    .hint_text("Код из письма").desired_width(w));
                                 ui.add_space(8.0);
                             }
                         } else {
                             ui.add(egui::TextEdit::singleline(&mut self.password)
-                                .hint_text("Р СџР В°РЎР‚Р С•Р В»РЎРЉ (Р СР С‘Р Р…. 6 РЎРѓР С‘Р СР Р†Р С•Р В»Р С•Р Р†)")
+                                .hint_text("Пароль (мин. 6 символов)")
                                 .password(true).desired_width(w));
                             ui.add_space(8.0);
                         }
@@ -484,10 +484,10 @@ impl App {
                         let tx = self.ui_events_tx.clone();
                         let accent = Color32::from_rgb(91, 140, 255);
 
-                        // Р С™Р Р…Р С•Р С—Р С”Р С‘ РІР‚вЂќ Р Р…Р В° Р Р†РЎРѓРЎР‹ РЎв‚¬Р С‘РЎР‚Р С‘Р Р…РЎС“ Р С”Р В°РЎР‚РЎвЂљР С•РЎвЂЎР С”Р С‘.
+                        // Кнопки — на всю ширину карточки.
                         if self.use_code_auth {
                             if self.pending_code {
-                                let btn = egui::Button::new(RichText::new("Р СџР С•Р Т‘РЎвЂљР Р†Р ВµРЎР‚Р Т‘Р С‘РЎвЂљРЎРЉ Р С”Р С•Р Т‘").strong())
+                                let btn = egui::Button::new(RichText::new("Подтвердить код").strong())
                                     .fill(accent).min_size(egui::vec2(w, 38.0)).rounding(10.0);
                                 if ui.add_enabled(!self.busy, btn).clicked() && !self.code.is_empty() {
                                     self.busy = true;
@@ -503,7 +503,7 @@ impl App {
                                     });
                                 }
                             } else {
-                                let r1 = egui::Button::new("Р вЂ”Р В°Р С—РЎР‚Р С•РЎРѓР С‘РЎвЂљРЎРЉ Р С”Р С•Р Т‘ (РЎР‚Р ВµР С–Р С‘РЎРѓРЎвЂљРЎР‚Р В°РЎвЂ Р С‘РЎРЏ)")
+                                let r1 = egui::Button::new("Запросить код (регистрация)")
                                     .min_size(egui::vec2(w, 34.0)).rounding(10.0);
                                 if ui.add_enabled(!self.busy, r1).clicked() && !self.email.is_empty() {
                                     self.busy = true;
@@ -517,7 +517,7 @@ impl App {
                                     });
                                 }
                                 ui.add_space(4.0);
-                                let r2 = egui::Button::new("Р вЂ”Р В°Р С—РЎР‚Р С•РЎРѓР С‘РЎвЂљРЎРЉ Р С”Р С•Р Т‘ (Р Р†РЎвЂ¦Р С•Р Т‘)")
+                                let r2 = egui::Button::new("Запросить код (вход)")
                                     .min_size(egui::vec2(w, 34.0)).rounding(10.0);
                                 if ui.add_enabled(!self.busy, r2).clicked() && !self.email.is_empty() {
                                     self.busy = true;
@@ -532,7 +532,7 @@ impl App {
                                 }
                             }
                         } else {
-                            let reg = egui::Button::new(RichText::new("Р РЋР С•Р В·Р Т‘Р В°РЎвЂљРЎРЉ Р В°Р С”Р С”Р В°РЎС“Р Р…РЎвЂљ").strong())
+                            let reg = egui::Button::new(RichText::new("Создать аккаунт").strong())
                                 .fill(accent).min_size(egui::vec2(w, 38.0)).rounding(10.0);
                             if ui.add_enabled(!self.busy, reg).clicked()
                                 && !self.email.is_empty() && !self.display_name.is_empty()
@@ -550,7 +550,7 @@ impl App {
                                 });
                             }
                             ui.add_space(4.0);
-                            let login = egui::Button::new(RichText::new("Р вЂ™Р С•Р в„–РЎвЂљР С‘").strong())
+                            let login = egui::Button::new(RichText::new("Войти").strong())
                                 .min_size(egui::vec2(w, 38.0)).rounding(10.0);
                             if ui.add_enabled(!self.busy, login).clicked()
                                 && !self.email.is_empty() && !self.password.is_empty()
@@ -585,15 +585,15 @@ impl App {
     fn ui_chats(&mut self, ctx: &egui::Context) {
         egui::TopBottomPanel::top("chats_top").show(ctx, |ui| {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Р В§Р В°РЎвЂљРЎвЂ№").size(18.0).strong());
+                ui.label(RichText::new("Чаты").size(18.0).strong());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("СЂСџвЂ“Тђ Remote").clicked() {
+                    if ui.button("🖥 Remote").clicked() {
                         self.screen = Screen::Remote;
                     }
                     if ui.button("РІСљРЃ AI").clicked() {
                         self.screen = Screen::Ai;
                     }
-                    if ui.button("РїСвЂ№ Р РЋР С•Р В·Р Т‘Р В°РЎвЂљРЎРЉ").clicked() && !self.new_chat_title.is_empty() {
+                    if ui.button("＋ Создать").clicked() && !self.new_chat_title.is_empty() {
                         self.busy = true;
                         let api = self.clone_api();
                         let title = self.new_chat_title.clone();
@@ -606,15 +606,15 @@ impl App {
                         self.new_chat_title.clear();
                     }
                     ui.add(egui::TextEdit::singleline(&mut self.new_chat_title)
-                        .hint_text("Р СњР В°Р В·Р Р†Р В°Р Р…Р С‘Р Вµ Р С”Р В°Р Р…Р В°Р В»Р В°").desired_width(140.0));
+                        .hint_text("Название канала").desired_width(140.0));
                 });
             });
         });
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.horizontal(|ui| {
-                ui.label("СЂСџвЂќРЊ Р СџР С•Р С‘РЎРѓР С” Р В»РЎР‹Р Т‘Р ВµР в„–:");
+                ui.label("🔍 Поиск людей:");
                 if ui.add(egui::TextEdit::singleline(&mut self.search_query)
-                    .hint_text("Р С‘Р СРЎРЏ Р С‘Р В»Р С‘ @username").desired_width(200.0)).lost_focus()
+                    .hint_text("имя или @username").desired_width(200.0)).lost_focus()
                     && !self.search_query.is_empty()
                 {
                     let api = self.clone_api();
@@ -626,7 +626,7 @@ impl App {
                         let _ = tx.send(r.unwrap_or_else(|e| format!("err:{e}")));
                     });
                 }
-                if ui.button("Р СњР В°Р в„–РЎвЂљР С‘").clicked() && !self.search_query.is_empty() {
+                if ui.button("Найти").clicked() && !self.search_query.is_empty() {
                     let api = self.clone_api();
                     let q = self.search_query.clone();
                     let tx = self.ui_events_tx.clone();
@@ -641,7 +641,7 @@ impl App {
                 ui.horizontal(|ui| {
                     let name = u.displayName.clone().unwrap_or_else(|| u.id.to_string()[..8].into());
                     ui.label(RichText::new(format!("СЂСџвЂВ¤ {name}")));
-                    if ui.small_button("СЂСџвЂ™В¬ Р вЂќР С‘Р В°Р В»Р С•Р С–").clicked() {
+                    if ui.small_button("💬 Диалог").clicked() {
                         let api = self.clone_api();
                         let peer = u.id;
                         let tx = self.ui_events_tx.clone();
@@ -654,10 +654,10 @@ impl App {
                 });
             }
             ui.separator();
-            // Р С™Р В°РЎвЂљР В°Р В»Р С•Р С– Р С”Р В°Р Р…Р В°Р В»Р С•Р Р†: discover + Р С—Р С•Р Т‘Р С—Р С‘РЎРѓР С”Р В°.
+            // Каталог каналов: discover + Р С—Р С•Р Т‘Р С—Р С‘РЎРѓР С”Р В°.
             ui.horizontal(|ui| {
-                ui.label(RichText::new("СЂСџРЉС’ Р С™Р В°РЎвЂљР В°Р В»Р С•Р С– Р С”Р В°Р Р…Р В°Р В»Р С•Р Р†:").strong());
-                if ui.small_button("Р С›Р В±Р Р…Р С•Р Р†Р С‘РЎвЂљРЎРЉ Р С”Р В°РЎвЂљР В°Р В»Р С•Р С–").clicked() || self.discover.is_empty() {
+                ui.label(RichText::new("СЂСџРЉС’ Каталог каналов:").strong());
+                if ui.small_button("Обновить каталог").clicked() || self.discover.is_empty() {
                     let api = self.clone_api();
                     let tx = self.ui_events_tx.clone();
                     self.rt.spawn(async move {
@@ -673,7 +673,7 @@ impl App {
                 }
                 ui.horizontal(|ui| {
                     ui.label(format!("СЂСџвЂњСћ {}", d.title.clone().unwrap_or_default()));
-                    if ui.small_button("РІС›вЂў Р СџР С•Р Т‘Р С—Р С‘РЎРѓР В°РЎвЂљРЎРЉРЎРѓРЎРЏ").clicked() {
+                    if ui.small_button("➕ Подписаться").clicked() {
                         let api = self.clone_api();
                         let id = d.id;
                         let tx = self.ui_events_tx.clone();
@@ -687,7 +687,7 @@ impl App {
             ui.separator();
             egui::ScrollArea::vertical().show(ui, |ui| {
                 for chat in self.chats.clone() {
-                    let title = chat.title.clone().unwrap_or_else(|| "Р вЂР ВµР В· Р Р…Р В°Р В·Р Р†Р В°Р Р…Р С‘РЎРЏ".into());
+                    let title = chat.title.clone().unwrap_or_else(|| "Без названия".into());
                     let id = chat.id;
                     if ui.add(
                         egui::Button::new(RichText::new(format!("#{title}")).size(15.0))
@@ -698,7 +698,7 @@ impl App {
                     }
                 }
                 if self.chats.is_empty() {
-                    ui.label("Р СџР С•Р С”Р В° Р Р…Р ВµРЎвЂљ РЎвЂЎР В°РЎвЂљР С•Р Р†.");
+                    ui.label("Пока нет чатов.");
                 }
             });
         });
@@ -750,7 +750,7 @@ impl App {
                 Ok((client, mut rx)) => {
                     let outgoing = client.outgoing.clone();
                     let _ = tx.send("ok:ws_connected:".into());
-                    // Р СљР С•РЎРѓРЎвЂљ: std-Р С•РЎвЂљР С—РЎР‚Р В°Р Р†Р С‘РЎвЂљР ВµР В»Р С‘ remote РІвЂ вЂ™ tokio WS.
+                    // Мост: std-отправители remote → tokio WS.
                     std::thread::spawn(move || {
                         while let Ok(m) = r_rx.recv() {
                             if outgoing.send(m).is_err() {
@@ -769,7 +769,7 @@ impl App {
         });
     }
 
-    // РІвЂќР‚РІвЂќР‚ Remote-Р Т‘Р С•РЎРѓРЎвЂљРЎС“Р С— РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚
+    // в”Ђв”Ђ Remote-РґРѕСЃС‚СѓРї в”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђ
     fn handle_remote_event(&mut self, v: &serde_json::Value) {
         match v["type"].as_str().unwrap_or("") {
             "remote:screen-info" => {
@@ -805,13 +805,13 @@ impl App {
 
     fn start_host(&mut self, target: Uuid) {
         let Some(tx) = self.remote_tx.clone() else {
-            self.remote_status = "WS Р Р…Р Вµ Р С—Р С•Р Т‘Р С”Р В»РЎР‹РЎвЂЎРЎвЂР Р…".into();
+            self.remote_status = "WS не подключён".into();
             return;
         };
         let sink = remote::HostWsSink { target, out: tx };
         self.host_session = Some(HostSession::start(8, sink));
         self.remote_target = Some(target);
-        self.remote_status = "Р В Р В°Р В·Р Т‘Р В°РЎвЂР С РЎРЊР С”РЎР‚Р В°Р Р…".into();
+        self.remote_status = "Раздаём экран".into();
     }
 
     fn stop_host(&mut self) {
@@ -828,7 +828,7 @@ impl App {
                     self.stop_host();
                     self.screen = Screen::Chats;
                 }
-                ui.label(RichText::new("СЂСџвЂ“Тђ Р Р€Р Т‘Р В°Р В»РЎвЂР Р…Р Р…РЎвЂ№Р в„– Р Т‘Р С•РЎРѓРЎвЂљРЎС“Р С—").size(18.0).strong());
+                ui.label(RichText::new("🖥 Удалённый доступ").size(18.0).strong());
                 ui.label(RichText::new(&self.remote_status).small().weak());
             });
         });
@@ -840,19 +840,19 @@ impl App {
             });
             ui.horizontal(|ui| {
                 let target = self.remote_target_str.trim().parse::<Uuid>().ok();
-                if ui.button("РІвЂ“В¶ Р В Р В°Р В·Р Т‘Р В°Р Р†Р В°РЎвЂљРЎРЉ РЎРЊР С”РЎР‚Р В°Р Р…").clicked() {
+                if ui.button("▶ Раздавать экран").clicked() {
                     if let Some(t) = target {
                         self.connect_ws();
                         self.start_host(t);
                     }
                 }
-                if ui.button("РІвЂ“В  Р РЋРЎвЂљР С•Р С—").clicked() {
+                if ui.button("■ Стоп").clicked() {
                     self.stop_host();
                 }
                 // Р С™Р С•Р Р…РЎвЂљРЎР‚Р С•Р В»РЎвЂРЎР‚: Р Р†РЎвЂ№Р В±Р С•РЎР‚ Р СР С•Р Р…Р С‘РЎвЂљР С•РЎР‚Р В°.
                 let mut sel_monitor = self.remote_selected_monitor;
                 let monitors = self.remote_screen_info.clone().unwrap_or_default();
-                egui::ComboBox::from_label("Р СљР С•Р Р…Р С‘РЎвЂљР С•РЎР‚")
+                egui::ComboBox::from_label("Монитор")
                     .selected_text(if monitors.is_empty() {
                         "РІР‚вЂќ".into()
                     } else {
@@ -870,7 +870,7 @@ impl App {
                         remote::select_monitor(&tx, t, sel_monitor);
                     }
                 }
-                if ui.button("СЂСџвЂњвЂ№ Р вЂ™ Р В±РЎС“РЎвЂћР ВµРЎР‚ РЎвЂ¦Р С•РЎРѓРЎвЂљР В°").clicked() {
+                if ui.button("СЂСџвЂњвЂ№ В буфер хоста").clicked() {
                     if let (Some(tx), Some(t)) = (self.remote_tx.clone(), target.or(self.remote_target)) {
                         let text = self.remote_clipboard_text.clone();
                         if !text.is_empty() {
@@ -884,7 +884,7 @@ impl App {
                     }
                 }
                 ui.add(egui::TextEdit::singleline(&mut self.remote_clipboard_text)
-                    .hint_text("Р СћР ВµР С”РЎРѓРЎвЂљ Р Р† Р В±РЎС“РЎвЂћР ВµРЎР‚ РЎвЂ¦Р С•РЎРѓРЎвЂљР В°").desired_width(180.0));
+                    .hint_text("Текст в буфер хоста").desired_width(180.0));
             });
             ui.separator();
 
@@ -966,7 +966,7 @@ impl App {
                     }
                 }
             } else {
-                ui.label("Р С›Р В¶Р С‘Р Т‘Р В°Р ВµР С Р С”Р В°Р Т‘РЎР‚РЎвЂ№ Р С•РЎвЂљ РЎвЂ¦Р С•РЎРѓРЎвЂљР В°РІР‚В¦");
+                ui.label("Ожидаем кадры от хоста…");
             }
             if !self.remote_status.is_empty() {
                 ui.label(RichText::new(&self.remote_status).small().weak());
@@ -974,7 +974,7 @@ impl App {
         });
     }
 
-    // РІвЂќР‚РІвЂќР‚ Р вЂ”Р Р†Р С•Р Р…Р С”Р С‘ (WebRTC) РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚
+    // в”Ђв”Ђ Р—РІРѕРЅРєРё (WebRTC) в”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђ
     fn ensure_call_transport(&mut self) -> std::sync::mpsc::Sender<String> {
         self.connect_ws();
         self.remote_tx.clone().expect("WS transport")
@@ -984,7 +984,7 @@ impl App {
     fn poll_data_channel(&mut self) {
         if let Some(rx) = &self.dc_rx {
             if let Ok(dc) = rx.try_recv() {
-                // Р вЂ™РЎвЂ¦Р С•Р Т‘РЎРЏРЎвЂ°Р С‘Р Вµ PCM РІвЂ вЂ™ Р С”Р С•Р В»Р С•Р Р…Р С”Р С‘.
+                // Входящие PCM → колонки.
                 let (sp_tx, sp_rx) = std::sync::mpsc::channel::<Vec<u8>>();
                 dc.on_message(Box::new(move |msg| {
                     let sp_tx = sp_tx.clone();
@@ -994,10 +994,10 @@ impl App {
                     })
                 }));
                 if let Err(e) = crate::audio::start_speaker(sp_rx) {
-                    self.call_status = format!("Р В°РЎС“Р Т‘Р С‘Р С•-Р Р†РЎвЂ№РЎвЂ¦Р С•Р Т‘: {e}");
+                    self.call_status = format!("аудио-выход: {e}");
                 }
                 self.dc = Some(dc);
-                self.call_status = "Р РЋР С•Р ВµР Т‘Р С‘Р Р…Р ВµР Р…Р С• СЂСџР‹в„ў".into();
+                self.call_status = "Соединено 🎙".into();
             }
         }
         // Р СљР С‘Р С”РЎР‚Р С•РЎвЂћР С•Р Р…: Р В·Р В°Р С—РЎС“РЎРѓР С”Р В°Р ВµР С Р С•Р Т‘Р С‘Р Р… РЎР‚Р В°Р В·, Р С”Р С•Р С–Р Т‘Р В° Р С”Р В°Р Р…Р В°Р В» Р С•РЎвЂљР С”РЎР‚РЎвЂ№РЎвЂљ.
@@ -1006,7 +1006,7 @@ impl App {
                 == webrtc::data_channel::data_channel_state::RTCDataChannelState::Open;
             if open {
                 let (mic_tx, mic_rx) = std::sync::mpsc::channel::<Vec<u8>>();
-                // Р СџР С•РЎвЂљР С•Р С”: mic_rx РІвЂ вЂ™ dc.send (async) РЎвЂЎР ВµРЎР‚Р ВµР В· Р С•РЎвЂљР Т‘Р ВµР В»РЎРЉР Р…РЎвЂ№Р в„– runtime.
+                // Поток: mic_rx → dc.send (async) через отдельный runtime.
                 let dc2 = dc.clone();
                 std::thread::spawn(move || {
                     let rt = tokio::runtime::Builder::new_current_thread()
@@ -1025,7 +1025,7 @@ impl App {
                     let _ = mic_tx.send(bytes);
                 }) {
                     Ok(s) => self.audio = Some(s),
-                    Err(e) => self.call_status = format!("Р СР С‘Р С”РЎР‚Р С•РЎвЂћР С•Р Р…: {e}"),
+                    Err(e) => self.call_status = format!("микрофон: {e}"),
                 }
             }
         }
@@ -1038,11 +1038,11 @@ impl App {
         let cand = v["payload"]["candidate"].as_str().unwrap_or("");
         match v["type"].as_str().unwrap_or("") {
             "call:offer" => {
-                // Р вЂ™РЎвЂ¦Р С•Р Т‘РЎРЏРЎвЂ°Р С‘Р в„– Р В·Р Р†Р С•Р Р…Р С•Р С”: РЎРѓР С•РЎвЂ¦РЎР‚Р В°Р Р…РЎРЏР ВµР С offer, Р С—Р С•Р С”Р В°Р В·РЎвЂ№Р Р†Р В°Р ВµР С Р С—РЎР‚Р С‘Р С–Р В»Р В°РЎв‚¬Р ВµР Р…Р С‘Р Вµ.
+                // Входящий звонок: РЎРѓР С•РЎвЂ¦РЎР‚Р В°Р Р…РЎРЏР ВµР С offer, Р С—Р С•Р С”Р В°Р В·РЎвЂ№Р Р†Р В°Р ВµР С Р С—РЎР‚Р С‘Р С–Р В»Р В°РЎв‚¬Р ВµР Р…Р С‘Р Вµ.
                 if let Some(from) = from {
                     self.incoming_call = Some(from);
                     self.incoming_offer = Some(sdp.to_string());
-                    self.call_status = "Р вЂ™РЎвЂ¦Р С•Р Т‘РЎРЏРЎвЂ°Р С‘Р в„– Р В·Р Р†Р С•Р Р…Р С•Р С”РІР‚В¦".into();
+                    self.call_status = "Входящий звонок…".into();
                 }
             }
             "call:answer" => {
@@ -1072,7 +1072,7 @@ impl App {
                 self.call_pc = None;
                 self.call_peer = None;
                 self.incoming_call = None;
-                self.call_status = "Р вЂ”Р Р†Р С•Р Р…Р С•Р С” Р В·Р В°Р Р†Р ВµРЎР‚РЎв‚¬РЎвЂР Р…".into();
+                self.call_status = "Звонок завершён".into();
             }
             _ => {}
         }
@@ -1084,7 +1084,7 @@ impl App {
     fn start_outgoing_call(&mut self, peer: Uuid) {
         let tx = self.ensure_call_transport();
         self.call_peer = Some(peer);
-        self.call_status = "Р вЂ”Р Р†Р С•Р Р…Р С‘Р СРІР‚В¦".into();
+        self.call_status = "Звоним…".into();
         self.screen = Screen::Call(peer);
         let (dtx, drx) = std::sync::mpsc::channel::<Arc<webrtc::data_channel::RTCDataChannel>>();
         self.dc_rx = Some(drx);
@@ -1110,12 +1110,12 @@ impl App {
         self.dc_rx = Some(drx);
         self.call_peer = Some(peer);
         self.screen = Screen::Call(peer);
-        self.call_status = "Р РЋР С•Р ВµР Т‘Р С‘Р Р…РЎРЏР ВµР СРІР‚В¦".into();
+        self.call_status = "Соединяем…".into();
         self.rt.spawn(async move {
             let r = async {
                 let pc = crate::call::new_peer_connection().await?;
                 let Some(offer) = offer_sdp else {
-                    anyhow::bail!("Р Р…Р ВµРЎвЂљ offer");
+                    anyhow::bail!("нет offer");
                 };
                 let answer = crate::call::accept_offer(&pc, &offer, dtx.clone()).await?;
                 crate::call::signal(&tx, "call:answer", peer, &answer);
@@ -1139,7 +1139,7 @@ impl App {
         self.dc_rx = None;
         self.call_pc = None;
         self.call_peer = None;
-        self.call_status = "Р вЂ”Р Р†Р С•Р Р…Р С•Р С” Р В·Р В°Р Р†Р ВµРЎР‚РЎв‚¬РЎвЂР Р…".into();
+        self.call_status = "Звонок завершён".into();
     }
 
     fn ui_call(&mut self, ctx: &egui::Context, peer: Uuid) {
@@ -1148,7 +1148,7 @@ impl App {
                 if ui.button("РІвЂ С’").clicked() {
                     self.screen = Screen::Chats;
                 }
-                ui.label(RichText::new("СЂСџвЂњС› Р вЂ”Р Р†Р С•Р Р…Р С•Р С”").size(18.0).strong());
+                ui.label(RichText::new("📞 Звонок").size(18.0).strong());
             });
         });
         egui::CentralPanel::default().show(ctx, |ui| {
@@ -1162,7 +1162,7 @@ impl App {
                     });
                     if ui.add_enabled(
                         self.remote_target_str.trim().parse::<Uuid>().is_ok(),
-                        egui::Button::new("СЂСџвЂњС› Р СџР С•Р В·Р Р†Р С•Р Р…Р С‘РЎвЂљРЎРЉ"),
+                        egui::Button::new("📞 Позвонить"),
                     ).clicked()
                     {
                         self.connect_ws();
@@ -1176,21 +1176,21 @@ impl App {
                 ui.add_space(16.0);
                 ui.label(RichText::new(&self.call_status).size(20.0));
                 ui.add_space(24.0);
-                if ui.button("СЂСџвЂњВµ Р вЂ”Р В°Р Р†Р ВµРЎР‚РЎв‚¬Р С‘РЎвЂљРЎРЉ").clicked() {
+                if ui.button("📵 Завершить").clicked() {
                     self.hangup_call();
                     self.screen = Screen::Chats;
                 }
             });
         });
-        // Р вЂ™РЎвЂ¦Р С•Р Т‘РЎРЏРЎвЂ°Р С‘Р в„– Р В·Р Р†Р С•Р Р…Р С•Р С” РІР‚вЂќ Р СР С•Р Т‘Р В°Р В»РЎРЉР Р…Р С•Р Вµ Р С—РЎР‚Р С‘Р С–Р В»Р В°РЎв‚¬Р ВµР Р…Р С‘Р Вµ.
+        // Входящий звонок РІР‚вЂќ Р СР С•Р Т‘Р В°Р В»РЎРЉР Р…Р С•Р Вµ Р С—РЎР‚Р С‘Р С–Р В»Р В°РЎв‚¬Р ВµР Р…Р С‘Р Вµ.
         if self.incoming_call.is_some() && self.call_pc.is_none() {
-            egui::Window::new("СЂСџвЂњС› Р вЂ™РЎвЂ¦Р С•Р Т‘РЎРЏРЎвЂ°Р С‘Р в„– Р В·Р Р†Р С•Р Р…Р С•Р С”").collapsible(false).show(ctx, |ui| {
-                ui.label(format!("Р С›РЎвЂљ: {}", self.incoming_call.unwrap()));
+            egui::Window::new("📞 Входящий звонок").collapsible(false).show(ctx, |ui| {
+                ui.label(format!("От: {}", self.incoming_call.unwrap()));
                 ui.horizontal(|ui| {
-                    if ui.button("РІСљвЂ¦ Р СџРЎР‚Р С‘Р Р…РЎРЏРЎвЂљРЎРЉ").clicked() {
+                    if ui.button("✅ Принять").clicked() {
                         self.accept_incoming_call();
                     }
-                    if ui.button("РІСњРЉ Р С›РЎвЂљР С”Р В»Р С•Р Р…Р С‘РЎвЂљРЎРЉ").clicked() {
+                    if ui.button("❌ Отклонить").clicked() {
                         if let (Some(tx), Some(p)) = (self.remote_tx.clone(), self.incoming_call) {
                             crate::call::signal(&tx, "call:end", p, "");
                         }
@@ -1207,7 +1207,7 @@ impl App {
         let chat_title = self.chats.iter()
             .find(|c| c.id == chat_id)
             .and_then(|c| c.title.clone())
-            .unwrap_or_else(|| "Р В§Р В°РЎвЂљ".into());
+            .unwrap_or_else(|| "Чат".into());
         egui::TopBottomPanel::top("chat_top").show(ctx, |ui| {
             ui.horizontal(|ui| {
                 if ui.button("РІвЂ С’").clicked() {
@@ -1223,7 +1223,7 @@ impl App {
             ui.horizontal(|ui| {
                 let send_btn = ui.add_enabled(!self.input.is_empty(), egui::Button::new("РІС›В¤"));
                 let input = ui.add(egui::TextEdit::singleline(&mut self.input)
-                    .hint_text("Р РЋР С•Р С•Р В±РЎвЂ°Р ВµР Р…Р С‘Р ВµРІР‚В¦").desired_width(ui.available_width()));
+                    .hint_text("Сообщение…").desired_width(ui.available_width()));
                 let enter = input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 if ((send_btn.clicked() || enter) && !self.input.is_empty()) {
                     let text = std::mem::take(&mut self.input);
@@ -1232,7 +1232,7 @@ impl App {
                         match (self.chat_peer_key.as_ref(), self.me_id) {
                             (Some(pk), _) => self.secret.encrypt_b64(pk, text.as_bytes())
                                 .unwrap_or(text.clone()),
-                            _ => text.clone(), // Р С”Р В»РЎР‹РЎвЂЎ Р Р…Р Вµ Р С—Р С•Р В»РЎС“РЎвЂЎР ВµР Р… РІР‚вЂќ fallback
+                            _ => text.clone(), // ключ не получен — fallback
                         }
                     } else {
                         text.clone()
@@ -1248,7 +1248,7 @@ impl App {
                     if let Some(ws) = &self.ws_out {
                         let _ = ws.outgoing.send(ev.to_string());
                     } else {
-                        self.status = "WS Р Р…Р Вµ Р С—Р С•Р Т‘Р С”Р В»РЎР‹РЎвЂЎРЎвЂР Р…".into();
+                        self.status = "WS не подключён".into();
                     }
                 }
             });
@@ -1273,9 +1273,9 @@ impl App {
                         }
                     };
                     let body = if m.deleted {
-                        RichText::new("РЎРѓР С•Р С•Р В±РЎвЂ°Р ВµР Р…Р С‘Р Вµ РЎС“Р Т‘Р В°Р В»Р ВµР Р…Р С•").weak().italics()
+                        RichText::new("сообщение удалено").weak().italics()
                     } else if m.edited {
-                        RichText::new(format!("{text} (Р С‘Р В·Р СР ВµР Р…Р ВµР Р…Р С•)"))
+                        RichText::new(format!("{text} (изменено)"))
                     } else {
                         RichText::new(text)
                     };
