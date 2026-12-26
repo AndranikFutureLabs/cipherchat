@@ -55,7 +55,7 @@ jobs:
           # Mesa llvmpipe: РїСЂРѕРіСЂР°РјРјРЅС‹Р№ OpenGL РґР»СЏ РјР°С€РёРЅ Р±РµР· GPU/RDP
           curl.exe -sL --retry 5 -o mesa.7z "https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z"
           & "C:\Program Files\7-Zip\7z.exe" e mesa.7z -omesa "x64\opengl32.dll" "x64\libgallium_wgl.dll" "x64\dxil.dll" -y
-          Copy-Item installer.nsi, mesa\opengl32.dll, mesa\libgallium_wgl.dll, mesa\dxil.dll target\release\ -ErrorAction SilentlyContinue
+          Copy-Item installer.nsi, mesa\opengl32.dll, mesa\libgallium_wgl.dll, mesa\dxil.dll, icon.ico target\release\ -ErrorAction SilentlyContinue
           Copy-Item target\release\cipherchat-desktop.exe target\release\ -ErrorAction SilentlyContinue
           & "C:\Program Files (x86)\NSIS\makensis.exe" target\release\installer.nsi
           Move-Item target\release\CipherChat-Setup.exe CipherChat-${{ github.ref_name }}-setup.exe
@@ -147,5 +147,6 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           files: target/release/cipherchat-desktop
+
 
 

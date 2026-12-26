@@ -296,13 +296,9 @@ impl App {
         let Some((tag, data)) = payload.split_once(':') else { return };
         self.auth_error.clear();
         match tag {
-            "registered" | "login_code" => {
+                        "code" => {
                 self.pending_code = true;
-                self.status = if data.is_empty() {
-                    "Код отправлен на email".into()
-                } else {
-                    format!("Dev-код: {data}")
-                };
+                self.status = "Код отправлен на вашу почту. Проверьте письмо и введите код.".into();
             }
             "authed" => {
                 self.status.clear();
@@ -441,7 +437,6 @@ impl App {
             .frame(egui::Frame::none().fill(Color32::from_rgb(13, 18, 32)))
             .show(ctx, |ui| {
                 ui.add_space(40.0);
-                // Тёмная карточка по центру.
                 egui::Frame::none()
                     .fill(Color32::from_rgb(23, 30, 48))
                     .rounding(18.0)
@@ -450,13 +445,13 @@ impl App {
                     .show(ui, |ui| {
                         ui.set_width(340.0);
                         ui.vertical_centered(|ui| {
-                            ui.label(RichText::new("Cipher")
+                            ui.label(egui::RichText::new("Cipher")
                                 .size(32.0).strong()
                                 .color(Color32::from_rgb(91, 140, 255)));
-                            ui.label(RichText::new("CHAT")
+                            ui.label(egui::RichText::new("CHAT")
                                 .size(32.0).strong().color(Color32::WHITE));
                             ui.add_space(4.0);
-                            ui.label(RichText::new("E2E-мессенджер на Rust").small()
+                            ui.label(egui::RichText::new("E2E-мессенджер на Rust").small()
                                 .color(Color32::from_rgb(154, 167, 189)));
                             ui.add_space(22.0);
                         });
@@ -465,115 +460,73 @@ impl App {
                         ui.add(egui::TextEdit::singleline(&mut self.email)
                             .hint_text("Email").desired_width(w));
                         ui.add_space(8.0);
-                        ui.add(egui::TextEdit::singleline(&mut self.display_name)
-                            .hint_text("Имя (для регистрации)").desired_width(w));
-                        ui.add_space(8.0);
-                        if self.use_code_auth {
-                            if self.pending_code {
-                                ui.add(egui::TextEdit::singleline(&mut self.code)
-                                    .hint_text("Код из письма").desired_width(w));
-                                ui.add_space(8.0);
-                            }
+                        if self.pending_code {
+                            ui.add(egui::TextEdit::singleline(&mut self.code)
+                                .hint_text("Код из письма").desired_width(w));
+                            ui.add_space(8.0);
                         } else {
-                            ui.add(egui::TextEdit::singleline(&mut self.password)
-                                .hint_text("Пароль (мин. 6 символов)")
-                                .password(true).desired_width(w));
+                            ui.add(egui::TextEdit::singleline(&mut self.display_name)
+                                .hint_text("Имя (если регистрируетесь впервые)").desired_width(w));
                             ui.add_space(8.0);
                         }
 
                         let tx = self.ui_events_tx.clone();
                         let accent = Color32::from_rgb(91, 140, 255);
 
-                        // Кнопки — на всю ширину карточки.
-                        if self.use_code_auth {
-                            if self.pending_code {
-                                let btn = egui::Button::new(RichText::new("Подтвердить код").strong())
-                                    .fill(accent).min_size(egui::vec2(w, 38.0)).rounding(10.0);
-                                if ui.add_enabled(!self.busy, btn).clicked() && !self.code.is_empty() {
-                                    self.busy = true;
-                                    let api = self.clone_api();
-                                    let (email, code) = (self.email.clone(), self.code.clone());
-                                    self.rt.spawn(async move {
-                                        let r = match api.login_verify(&email, &code).await {
-                                            Ok(()) => Ok("ok:authed:".to_string()),
-                                            Err(_) => api.register_verify(&email, &code).await
-                                                .map(|_| "ok:authed:".to_string()),
-                                        };
-                                        let _ = tx.send(r.unwrap_or_else(|e| format!("err:{e}")));
+                        if !self.pending_code {
+                            let btn = egui::Button::new(
+                                RichText::new("📩 Получить код на почту").strong())
+                                .fill(accent).min_size(egui::vec2(w, 38.0)).rounding(10.0);
+                            if ui.add_enabled(!self.busy, btn).clicked() && !self.email.is_empty() {
+                                self.busy = true;
+                                self.auth_error.clear();
+                                let api = self.clone_api();
+                                let (email, name) = (self.email.clone(), self.display_name.clone());
+                                let tx = tx.clone();
+                                self.rt.spawn(async move {
+                                    // Если аккаунт есть — код для входа; если нет — регистрация.
+                                    let r = match api.login(&email).await {
+                                        Ok(code) => Ok(code),
+                                        Err(_) => api.register(&email, &name).await,
+                                    };
+                                    let _ = tx.send(match r {
+                                        Ok(code) => format!("ok:code:{}", code.unwrap_or_default()),
+                                        Err(e) => format!("err:{e}"),
                                     });
-                                }
-                            } else {
-                                let r1 = egui::Button::new("Запросить код (регистрация)")
-                                    .min_size(egui::vec2(w, 34.0)).rounding(10.0);
-                                if ui.add_enabled(!self.busy, r1).clicked() && !self.email.is_empty() {
-                                    self.busy = true;
-                                    let api = self.clone_api();
-                                    let (email, name) = (self.email.clone(), self.display_name.clone());
-                                    let tx = tx.clone();
-                                    self.rt.spawn(async move {
-                                        let r = api.register(&email, &name).await
-                                            .map(|c| format!("ok:registered:{}", c.unwrap_or_default()));
-                                        let _ = tx.send(r.unwrap_or_else(|e| format!("err:{e}")));
-                                    });
-                                }
-                                ui.add_space(4.0);
-                                let r2 = egui::Button::new("Запросить код (вход)")
-                                    .min_size(egui::vec2(w, 34.0)).rounding(10.0);
-                                if ui.add_enabled(!self.busy, r2).clicked() && !self.email.is_empty() {
-                                    self.busy = true;
-                                    let api = self.clone_api();
-                                    let email = self.email.clone();
-                                    let tx = tx.clone();
-                                    self.rt.spawn(async move {
-                                        let r = api.login(&email).await
-                                            .map(|c| format!("ok:login_code:{}", c.unwrap_or_default()));
-                                        let _ = tx.send(r.unwrap_or_else(|e| format!("err:{e}")));
-                                    });
-                                }
+                                });
                             }
                         } else {
-                            let reg = egui::Button::new(RichText::new("Создать аккаунт").strong())
+                            let btn = egui::Button::new(
+                                RichText::new("Войти по коду").strong())
                                 .fill(accent).min_size(egui::vec2(w, 38.0)).rounding(10.0);
-                            if ui.add_enabled(!self.busy, reg).clicked()
-                                && !self.email.is_empty() && !self.display_name.is_empty()
-                                && self.password.len() >= 6
-                            {
+                            if ui.add_enabled(!self.busy, btn).clicked() && !self.code.is_empty() {
                                 self.busy = true;
                                 let api = self.clone_api();
-                                let (email, name, pw) =
-                                    (self.email.clone(), self.display_name.clone(), self.password.clone());
+                                let (email, code) = (self.email.clone(), self.code.clone());
                                 let tx = tx.clone();
                                 self.rt.spawn(async move {
-                                    let r = api.password_register(&email, &name, &pw).await
-                                        .map(|_| "ok:authed:".to_string());
+                                    let r = match api.login_verify(&email, &code).await {
+                                        Ok(()) => Ok("ok:authed:".to_string()),
+                                        Err(_) => api.register_verify(&email, &code).await
+                                            .map(|_| "ok:authed:".to_string()),
+                                    };
                                     let _ = tx.send(r.unwrap_or_else(|e| format!("err:{e}")));
                                 });
                             }
-                            ui.add_space(4.0);
-                            let login = egui::Button::new(RichText::new("Войти").strong())
-                                .min_size(egui::vec2(w, 38.0)).rounding(10.0);
-                            if ui.add_enabled(!self.busy, login).clicked()
-                                && !self.email.is_empty() && !self.password.is_empty()
-                            {
-                                self.busy = true;
-                                let api = self.clone_api();
-                                let (email, pw) = (self.email.clone(), self.password.clone());
-                                let tx = tx.clone();
-                                self.rt.spawn(async move {
-                                    let r = api.password_login(&email, &pw).await
-                                        .map(|_| "ok:authed:".to_string());
-                                    let _ = tx.send(r.unwrap_or_else(|e| format!("err:{e}")));
-                                });
+                            ui.add_space(6.0);
+                            if ui.small_button("◀ Изменить email").clicked() {
+                                self.pending_code = false;
+                                self.code.clear();
                             }
                         }
 
                         ui.add_space(14.0);
                         if !self.status.is_empty() {
-                            ui.label(RichText::new(&self.status)
+                            ui.label(egui::RichText::new(&self.status)
                                 .color(Color32::from_rgb(120, 220, 140)).small());
                         }
                         if !self.auth_error.is_empty() {
-                            ui.label(RichText::new(&self.auth_error)
+                            ui.label(egui::RichText::new(&self.auth_error)
                                 .color(Color32::from_rgb(255, 110, 110)).small());
                         }
                     });
@@ -581,7 +534,6 @@ impl App {
             });
     }
 
-    // РІвЂќР‚РІвЂќР‚ Chats РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚
     fn ui_chats(&mut self, ctx: &egui::Context) {
         egui::TopBottomPanel::top("chats_top").show(ctx, |ui| {
             ui.horizontal(|ui| {
