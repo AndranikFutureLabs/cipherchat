@@ -71,7 +71,7 @@ pub struct App {
     // ai studio
     pub ai: crate::ai::AiStudio,
 
-    // E2E: Р С”Р В»РЎР‹РЎвЂЎ РЎРѓР С•Р В±Р ВµРЎРѓР ВµР Т‘Р Р…Р С‘Р С”Р В° Р Т‘Р В»РЎРЏ РЎвЂљР ВµР С”РЎС“РЎвЂ°Р ВµР С–Р С• direct-РЎвЂЎР В°РЎвЂљР В°, Р СР С•Р в„– Р С—РЎС“Р В±Р В»Р С‘РЎвЂЎР Р…РЎвЂ№Р в„–, Р СР С•Р в„– id
+    // E2E: РС”РВ»РЎР‹РЎвЂЎ РЎРѓРС•РВ±РВµРЎРѓРВµРТ‘РР…РС‘РС”РВ° РТ‘РВ»РЎРЏ РЎвЂљРВµРС”РЎС“РЎвЂ°РВµРС–РС• direct-РЎвЂЎРВ°РЎвЂљРВ°, Р СР С•Рв„– РС—РЎС“РВ±РВ»РС‘РЎвЂЎРР…РЎвЂ№Рв„–, Р СР С•Рв„– id
     pub chat_peer_key: Option<String>,
     pub chat_is_direct: bool,
     pub my_pub: String,
@@ -86,7 +86,7 @@ pub struct App {
     pub call_tx: Option<tokio::sync::mpsc::UnboundedSender<String>>,
     /// Data channel активного звонка.
     pub dc: Option<Arc<webrtc::data_channel::RTCDataChannel>>,
-    /// Р СџРЎР‚Р С‘РЎвЂР С data channel Р С•РЎвЂљ webrtc-rs.
+    /// РСџРЎР‚РС‘РЎвЂР С data channel РС•РЎвЂљ webrtc-rs.
     pub dc_rx: Option<std::sync::mpsc::Receiver<Arc<webrtc::data_channel::RTCDataChannel>>>,
     /// Аудио-потоки текущего звонка.
     pub audio: Option<crate::audio::AudioStreams>,
@@ -144,7 +144,7 @@ impl App {
         if let Some(r) = v["refresh"].as_str() {
             *self.api.refresh_token.write().unwrap() = Some(r.to_string());
         }
-        // E2E-Р С”Р В»РЎР‹РЎвЂЎ: Р Р†Р С•РЎРѓРЎРѓРЎвЂљР В°Р Р…Р В°Р Р†Р В»Р С‘Р Р†Р В°Р ВµР С Р С‘Р В»Р С‘ РЎРѓР С•Р В·Р Т‘Р В°РЎвЂР С
+        // E2E-РС”РВ»РЎР‹РЎвЂЎ: РР†РС•РЎРѓРЎРѓРЎвЂљРВ°РР…РВ°РР†РВ»РС‘РР†РВ°РВµР С РС‘РВ»РС‘ РЎРѓРС•РВ·РТ‘РВ°РЎвЂР С
         if let Some(sec) = v["secret"].as_str() {
             if let Ok(b) = {
                 use base64::Engine as _;
@@ -214,7 +214,7 @@ impl App {
             audio: None,
         };
         app.my_pub = app.secret.public_b64();
-        // Р вЂ™Р С•РЎРѓРЎРѓРЎвЂљР В°Р Р…Р С•Р Р†Р В»Р ВµР Р…Р С‘Р Вµ РЎРѓР ВµРЎРѓРЎРѓР С‘Р С‘ Р СР ВµР В¶Р Т‘РЎС“ Р В·Р В°Р С—РЎС“РЎРѓР С”Р В°Р СР С‘.
+        // РвЂ™РС•РЎРѓРЎРѓРЎвЂљРВ°РР…РС•РР†РВ»РВµРР…РС‘РВµ РЎРѓРВµРЎРѓРЎРѓРС‘РС‘ Р СР ВµРВ¶РТ‘РЎС“ РВ·РВ°РС—РЎС“РЎРѓРС”РВ°Р СР С‘.
         if app.load_session() {
             app.screen = Screen::Chats;
             app.reload_chats();
@@ -241,7 +241,7 @@ impl App {
     /// Общая отрисовка кадра: используется eframe (desktop) и ручным
     /// winit-лупом на Android.
     pub fn update_view(&mut self, ctx: &egui::Context) {
-        // Р СћРЎвЂР СР Р…Р В°РЎРЏ РЎвЂљР ВµР СР В° + РЎвЂћР С‘РЎР‚Р СР ВµР Р…Р Р…РЎвЂ№Р в„– Р В°Р С”РЎвЂ Р ВµР Р…РЎвЂљ.
+        // РСћРЎвЂР СР Р…РВ°РЎРЏ РЎвЂљРВµР СР В° + РЎвЂћРС‘РЎР‚Р СР ВµРР…РР…РЎвЂ№Рв„– РВ°РС”РЎвЂ РВµРР…РЎвЂљ.
         let mut visuals = egui::Visuals::dark();
         visuals.panel_fill = Color32::from_rgb(13, 18, 32);
         visuals.extreme_bg_color = Color32::from_rgb(23, 30, 48);
@@ -304,7 +304,7 @@ impl App {
                 self.status.clear();
                 self.screen = Screen::Chats;
                 self.save_session();
-                // Р СџРЎС“Р В±Р В»Р С‘Р С”РЎС“Р ВµР С E2E-Р С—РЎС“Р В±Р В»Р С‘РЎвЂЎР Р…РЎвЂ№Р в„– Р С”Р В»РЎР‹РЎвЂЎ.
+                // РСџРЎС“РВ±РВ»РС‘РС”РЎС“РВµР С E2E-РС—РЎС“РВ±РВ»РС‘РЎвЂЎРР…РЎвЂ№Рв„– РС”РВ»РЎР‹РЎвЂЎ.
                 let api = self.clone_api();
                 let pk = self.secret.public_b64();
                 self.my_pub = pk.clone();
@@ -380,7 +380,7 @@ impl App {
 
     fn handle_ws_event(&mut self, json: &str) {
         let Ok(v) = serde_json::from_str::<serde_json::Value>(json) else { return };
-        // Remote-РЎРѓР С•Р В±РЎвЂ№РЎвЂљР С‘РЎРЏ Р С‘Р Т‘РЎС“РЎвЂљ Р С•РЎвЂљР Т‘Р ВµР В»РЎРЉР Р…РЎвЂ№Р С Р С—Р С•РЎвЂљР С•Р С”Р С•Р С Р С•Р В±РЎР‚Р В°Р В±Р С•РЎвЂљР С”Р С‘.
+        // Remote-РЎРѓРС•РВ±РЎвЂ№РЎвЂљРС‘РЎРЏ РС‘РТ‘РЎС“РЎвЂљ РС•РЎвЂљРТ‘РВµРВ»РЎРЉРР…РЎвЂ№Р С РС—РС•РЎвЂљРС•РС”РС•Р С РС•РВ±РЎР‚РВ°РВ±РС•РЎвЂљРС”РС‘.
         let ev_type = v["type"].as_str().unwrap_or("");
         if ev_type.starts_with("remote:") {
             self.handle_remote_event(&v);
@@ -670,7 +670,7 @@ impl App {
                 .map(|l| format!("ok:messages:{}", serde_json::to_string(&l).unwrap_or_default()));
             let _ = tx.send(r.unwrap_or_else(|e| format!("err:{e}")));
         });
-        // Р вЂќР В»РЎРЏ direct: Р Т‘Р С•РЎРѓРЎвЂљР В°РЎвЂР С Р С—РЎС“Р В±Р В»Р С‘РЎвЂЎР Р…РЎвЂ№Р в„– Р С”Р В»РЎР‹РЎвЂЎ РЎРѓР С•Р В±Р ВµРЎРѓР ВµР Т‘Р Р…Р С‘Р С”Р В°.
+        // РвЂќРВ»РЎРЏ direct: РТ‘РС•РЎРѓРЎвЂљРВ°РЎвЂР С РС—РЎС“РВ±РВ»РС‘РЎвЂЎРР…РЎвЂ№Рв„– РС”РВ»РЎР‹РЎвЂЎ РЎРѓРС•РВ±РВµРЎРѓРВµРТ‘РР…РС‘РС”РВ°.
         if self.chat_is_direct {
             let api = self.clone_api();
             let me_id = self.me_id;
@@ -694,7 +694,7 @@ impl App {
         let Some(token) = self.api.token.read().unwrap().clone() else { return };
         let url = self.api.base.replacen("http", "ws", 1) + "/ws";
         let tx = self.ui_events_tx.clone();
-        // std-Р С”Р В°Р Р…Р В°Р В» Р Т‘Р В»РЎРЏ remote-РЎвЂљРЎР‚Р В°Р Р…РЎРѓР С—Р С•РЎР‚РЎвЂљР В° (capture-Р С—Р С•РЎвЂљР С•Р С”/Р С”Р С•Р Р…РЎвЂљРЎР‚Р С•Р В»РЎвЂРЎР‚), Р СР С•РЎРѓРЎвЂљ Р Р† tokio.
+        // std-РС”РВ°РР…РВ°РВ» РТ‘РВ»РЎРЏ remote-РЎвЂљРЎР‚РВ°РР…РЎРѓРС—РС•РЎР‚РЎвЂљРВ° (capture-РС—РС•РЎвЂљРС•РС”/РС”РС•РР…РЎвЂљРЎР‚РС•РВ»РЎвЂРЎР‚), Р СР С•РЎРѓРЎвЂљ РР† tokio.
         let (r_tx, r_rx) = std::sync::mpsc::channel::<String>();
         self.remote_tx = Some(r_tx);
         self.rt.spawn(async move {
@@ -739,7 +739,7 @@ impl App {
                 }
             }
             "remote:control" => {
-                // Р СљРЎвЂ№ РЎвЂ¦Р С•РЎРѓРЎвЂљ: Р С”Р С•Р СР В°Р Р…Р Т‘Р В° Р С”Р С•Р Р…РЎвЂљРЎР‚Р С•Р В»РЎвЂРЎР‚Р В° РІвЂ вЂ™ Р С•РЎвЂЎР ВµРЎР‚Р ВµР Т‘РЎРЉ РЎРѓР ВµРЎРѓРЎРѓР С‘Р С‘.
+                // РСљРЎвЂ№ РЎвЂ¦РС•РЎРѓРЎвЂљ: РС”РС•Р СР В°РР…РТ‘РВ° РС”РС•РР…РЎвЂљРЎР‚РС•РВ»РЎвЂРЎР‚РВ° РІвЂ вЂ™ РС•РЎвЂЎРВµРЎР‚РВµРТ‘РЎРЉ РЎРѓРВµРЎРѓРЎРѓРС‘РС‘.
                 if let (Some(session), Some(cmd)) =
                     (self.host_session.as_ref(), remote::parse_host_command(&v["payload"]))
                 {
@@ -801,7 +801,7 @@ impl App {
                 if ui.button("■ Стоп").clicked() {
                     self.stop_host();
                 }
-                // Р С™Р С•Р Р…РЎвЂљРЎР‚Р С•Р В»РЎвЂРЎР‚: Р Р†РЎвЂ№Р В±Р С•РЎР‚ Р СР С•Р Р…Р С‘РЎвЂљР С•РЎР‚Р В°.
+                // РС™РС•РР…РЎвЂљРЎР‚РС•РВ»РЎвЂРЎР‚: РР†РЎвЂ№РВ±РС•РЎР‚ Р СР С•РР…РС‘РЎвЂљРС•РЎР‚РВ°.
                 let mut sel_monitor = self.remote_selected_monitor;
                 let monitors = self.remote_screen_info.clone().unwrap_or_default();
                 egui::ComboBox::from_label("Монитор")
@@ -840,7 +840,7 @@ impl App {
             });
             ui.separator();
 
-            // Р вЂ™Р С‘Р Т‘ Р С”Р С•Р Р…РЎвЂљРЎР‚Р С•Р В»РЎвЂРЎР‚Р В°: Р С—Р С•Р С”Р В°Р В·РЎвЂ№Р Р†Р В°Р ВµР С Р С—Р С•РЎРѓР В»Р ВµР Т‘Р Р…Р С‘Р в„– Р С”Р В°Р Т‘РЎР‚ РЎвЂ¦Р С•РЎРѓРЎвЂљР В°.
+            // РвЂ™РС‘РТ‘ РС”РС•РР…РЎвЂљРЎР‚РС•РВ»РЎвЂРЎР‚РВ°: РС—РС•РС”РВ°РВ·РЎвЂ№РР†РВ°РВµР С РС—РС•РЎРѓРВ»РВµРТ‘РР…РС‘Рв„– РС”РВ°РТ‘РЎР‚ РЎвЂ¦РС•РЎРѓРЎвЂљРВ°.
             if let Some(jpeg) = self.remote_frame.clone() {
                 if let Ok(img) = image::load_from_memory(&jpeg) {
                     let rgba = img.to_rgba8();
@@ -856,7 +856,7 @@ impl App {
                         ui.available_width() * size[1] as f32 / size[0] as f32,
                     );
                     let img_resp = ui.add(egui::Image::new((tex_id, size_vec)));
-                    // Р Р€Р С—РЎР‚Р В°Р Р†Р В»Р ВµР Р…Р С‘Р Вµ Р СРЎвЂ№РЎв‚¬РЎРЉРЎР‹: Р С”Р С•Р С•РЎР‚Р Т‘Р С‘Р Р…Р В°РЎвЂљРЎвЂ№ РІвЂ вЂ™ Р Р…Р С•РЎР‚Р СР В°Р В»Р С‘Р В·Р С•Р Р†Р В°Р Р…Р Р…РЎвЂ№Р Вµ РІвЂ вЂ™ РЎвЂ¦Р С•РЎРѓРЎвЂљ.
+                    // РР€РС—РЎР‚РВ°РР†РВ»РВµРР…РС‘РВµ Р СРЎвЂ№РЎв‚¬РЎРЉРЎР‹: РС”РС•РС•РЎР‚РТ‘РС‘РР…РВ°РЎвЂљРЎвЂ№ РІвЂ вЂ™ РР…РС•РЎР‚Р СР В°РВ»РС‘РВ·РС•РР†РВ°РР…РР…РЎвЂ№РВµ РІвЂ вЂ™ РЎвЂ¦РС•РЎРѓРЎвЂљ.
                     if let Some(target) = self.remote_target {
                         let tx_opt = self.remote_tx.clone();
                         if let (Some(tx), Some(rect)) = (tx_opt, Some(img_resp.rect)) {
@@ -932,7 +932,7 @@ impl App {
         self.remote_tx.clone().expect("WS transport")
     }
 
-    /// Р СџР С•Р В»РЎС“РЎвЂЎР С‘РЎвЂљРЎРЉ data channel Р С‘ Р В·Р В°Р С—РЎС“РЎРѓРЎвЂљР С‘РЎвЂљРЎРЉ Р В°РЎС“Р Т‘Р С‘Р С• (Р СР С‘Р С”+Р Т‘Р С‘Р Р…Р В°Р СР С‘Р С”) Р С—РЎР‚Р С‘ Р С—Р С•РЎРЏР Р†Р В»Р ВµР Р…Р С‘Р С‘.
+    /// РСџРС•РВ»РЎС“РЎвЂЎРС‘РЎвЂљРЎРЉ data channel РС‘ РВ·РВ°РС—РЎС“РЎРѓРЎвЂљРС‘РЎвЂљРЎРЉ РВ°РЎС“РТ‘РС‘РС• (Р СР С‘РС”+РТ‘РС‘РР…РВ°Р СР С‘РС”) РС—РЎР‚РС‘ РС—РС•РЎРЏРР†РВ»РВµРР…РС‘РС‘.
     fn poll_data_channel(&mut self) {
         if let Some(rx) = &self.dc_rx {
             if let Ok(dc) = rx.try_recv() {
@@ -952,7 +952,7 @@ impl App {
                 self.call_status = "Соединено 🎙".into();
             }
         }
-        // Р СљР С‘Р С”РЎР‚Р С•РЎвЂћР С•Р Р…: Р В·Р В°Р С—РЎС“РЎРѓР С”Р В°Р ВµР С Р С•Р Т‘Р С‘Р Р… РЎР‚Р В°Р В·, Р С”Р С•Р С–Р Т‘Р В° Р С”Р В°Р Р…Р В°Р В» Р С•РЎвЂљР С”РЎР‚РЎвЂ№РЎвЂљ.
+        // РСљРС‘РС”РЎР‚РС•РЎвЂћРС•РР…: РВ·РВ°РС—РЎС“РЎРѓРС”РВ°РВµР С РС•РТ‘РС‘РР… РЎР‚РВ°РВ·, РС”РС•РС–РТ‘РВ° РС”РВ°РР…РВ°РВ» РС•РЎвЂљРС”РЎР‚РЎвЂ№РЎвЂљ.
         if let (Some(dc), None) = (self.dc.clone(), self.audio.as_ref()) {
             let open = dc.ready_state()
                 == webrtc::data_channel::data_channel_state::RTCDataChannelState::Open;
@@ -990,7 +990,7 @@ impl App {
         let cand = v["payload"]["candidate"].as_str().unwrap_or("");
         match v["type"].as_str().unwrap_or("") {
             "call:offer" => {
-                // Входящий звонок: РЎРѓР С•РЎвЂ¦РЎР‚Р В°Р Р…РЎРЏР ВµР С offer, Р С—Р С•Р С”Р В°Р В·РЎвЂ№Р Р†Р В°Р ВµР С Р С—РЎР‚Р С‘Р С–Р В»Р В°РЎв‚¬Р ВµР Р…Р С‘Р Вµ.
+                // Входящий звонок: РЎРѓРС•РЎвЂ¦РЎР‚РВ°РР…РЎРЏРВµР С offer, РС—РС•РС”РВ°РВ·РЎвЂ№РР†РВ°РВµР С РС—РЎР‚РС‘РС–РВ»РВ°РЎв‚¬РВµРР…РС‘РВµ.
                 if let Some(from) = from {
                     self.incoming_call = Some(from);
                     self.incoming_offer = Some(sdp.to_string());
@@ -998,7 +998,7 @@ impl App {
                 }
             }
             "call:answer" => {
-                // Р вЂ™РЎвЂ№Р В·РЎвЂ№Р Р†Р В°Р ВµР СР В°РЎРЏ РЎРѓРЎвЂљР С•РЎР‚Р С•Р Р…Р В° Р С•РЎвЂљР Р†Р ВµРЎвЂљР С‘Р В»Р В°.
+                // РвЂ™РЎвЂ№РВ·РЎвЂ№РР†РВ°РВµР СР В°РЎРЏ РЎРѓРЎвЂљРС•РЎР‚РС•РР…РВ° РС•РЎвЂљРР†РВµРЎвЂљРС‘РВ»РВ°.
                 let pc = self.call_pc.clone();
                 let sdp = sdp.to_string();
                 if let Some(pc) = pc {
@@ -1134,7 +1134,7 @@ impl App {
                 }
             });
         });
-        // Входящий звонок РІР‚вЂќ Р СР С•Р Т‘Р В°Р В»РЎРЉР Р…Р С•Р Вµ Р С—РЎР‚Р С‘Р С–Р В»Р В°РЎв‚¬Р ВµР Р…Р С‘Р Вµ.
+        // Входящий звонок РІР‚вЂќ Р СР С•РТ‘РВ°РВ»РЎРЉРР…РС•РВµ РС—РЎР‚РС‘РС–РВ»РВ°РЎв‚¬РВµРР…РС‘РВµ.
         if self.incoming_call.is_some() && self.call_pc.is_none() {
             egui::Window::new("📞 Входящий звонок").collapsible(false).show(ctx, |ui| {
                 ui.label(format!("От: {}", self.incoming_call.unwrap()));
@@ -1179,7 +1179,7 @@ impl App {
                 let enter = input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 if ((send_btn.clicked() || enter) && !self.input.is_empty()) {
                     let text = std::mem::take(&mut self.input);
-                    // E2E Р Т‘Р В»РЎРЏ direct-РЎвЂЎР В°РЎвЂљР С•Р Р†: РЎв‚¬Р С‘РЎвЂћРЎР‚РЎС“Р ВµР С Р С”Р В»РЎР‹РЎвЂЎР С•Р С РЎРѓР С•Р В±Р ВµРЎРѓР ВµР Т‘Р Р…Р С‘Р С”Р В°.
+                    // E2E РТ‘РВ»РЎРЏ direct-РЎвЂЎРВ°РЎвЂљРС•РР†: РЎв‚¬РС‘РЎвЂћРЎР‚РЎС“РВµР С РС”РВ»РЎР‹РЎвЂЎРС•Р С РЎРѓРС•РВ±РВµРЎРѓРВµРТ‘РР…РС‘РС”РВ°.
                     let content = if self.chat_is_direct {
                         match (self.chat_peer_key.as_ref(), self.me_id) {
                             (Some(pk), _) => self.secret.encrypt_b64(pk, text.as_bytes())
@@ -1208,7 +1208,7 @@ impl App {
         egui::CentralPanel::default().show(ctx, |ui| {
             egui::ScrollArea::vertical().stick_to_bottom(true).show(ui, |ui| {
                 for m in &self.messages {
-                    // E2E-РЎР‚Р В°РЎРѓРЎв‚¬Р С‘РЎвЂћРЎР‚Р С•Р Р†Р С”Р В°: РЎРѓР Р†Р С•РЎвЂ РІР‚вЂќ РЎРѓР Р†Р С•Р С‘Р С Р С—РЎС“Р В±Р В»Р С‘РЎвЂЎР Р…РЎвЂ№Р С, РЎвЂЎРЎС“Р В¶Р С•Р Вµ РІР‚вЂќ Р С”Р В»РЎР‹РЎвЂЎР С•Р С РЎРѓР С•Р В±Р ВµРЎРѓР ВµР Т‘Р Р…Р С‘Р С”Р В°.
+                    // E2E-РЎР‚РВ°РЎРѓРЎв‚¬РС‘РЎвЂћРЎР‚РС•РР†РС”РВ°: РЎРѓРР†РС•РЎвЂ РІР‚вЂќ РЎРѓРР†РС•РС‘Р С РС—РЎС“РВ±РВ»РС‘РЎвЂЎРР…РЎвЂ№Р С, РЎвЂЎРЎС“РВ¶РС•РВµ РІР‚вЂќ РС”РВ»РЎР‹РЎвЂЎРС•Р С РЎРѓРС•РВ±РВµРЎРѓРВµРТ‘РР…РС‘РС”РВ°.
                     let raw = m.encryptedContent.clone().unwrap_or_default();
                     let text = if raw.is_empty() { raw } else {
                         let author = m.authorId;

@@ -1,4 +1,4 @@
-[package]
+﻿[package]
 name = "cipherchat-desktop"
 version.workspace = true
 edition.workspace = true
@@ -7,10 +7,11 @@ build = "build.rs"
 [lib]
 name = "cipherchat_desktop"
 path = "src/lib.rs"
-# Android требует cdylib (.so с android_main); rlib — для desktop-app и тестов
+# Android С‚СЂРµР±СѓРµС‚ cdylib (.so СЃ android_main); rlib вЂ” РґР»СЏ desktop-app Рё С‚РµСЃС‚РѕРІ
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+egui_commonmark = "0.18"
 cipherchat-types = { path = "../types" }
 cipherchat-crypto = { path = "../crypto" }
 cipherchat-remote-protocol = { path = "../remote-protocol" }
@@ -34,8 +35,6 @@ webrtc = { workspace = true }
 # Desktop: eframe (glow; machines without GPU: bundled Mesa dlls next to exe)
 [target.'cfg(not(target_os = "android"))'.dependencies]
 eframe = { workspace = true }
-egui_extras = { workspace = true }
-egui_commonmark = "0.18"
 cipherchat-remote-host = { path = "../remote-host" }
 cpal = { workspace = true }
 
@@ -63,3 +62,4 @@ icon = "@mipmap/ic_launcher"
 
 [package.metadata.android.application.activity]
 orientation = "portrait"
+

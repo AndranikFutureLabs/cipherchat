@@ -1,5 +1,5 @@
-﻿//! E2E-С‚РµСЃС‚ С€РёС„СЂРѕРІР°РЅРёСЏ direct-С‡Р°С‚РѕРІ: Alice РїСѓР±Р»РёРєСѓРµС‚ РєР»СЋС‡, С€Р»С‘С‚ С€РёС„СЂРѕРІР°РЅРЅРѕРµ
-//! СЃРѕРѕР±С‰РµРЅРёРµ, Bob СЂР°СЃС€РёС„СЂРѕРІС‹РІР°РµС‚ вЂ” СЃРµСЂРІРµСЂ РІРёРґРёС‚ С‚РѕР»СЊРєРѕ С€РёС„СЂРѕС‚РµРєСЃС‚.
+﻿//! E2E-С‚еСЃС‚ С€РёС„СЂРѕРІаРЅРёСЏ direct-С‡аС‚РѕРІ: Alice РїСѓблРёРєСѓеС‚ РєлСЋС‡, С€лС‘С‚ С€РёС„СЂРѕРІаРЅРЅРѕе
+//! СЃРѕРѕбС‰еРЅРёе, Bob СЂаСЃС€РёС„СЂРѕРІС‹РІаеС‚ вЂ” СЃеСЂРІеСЂ РІРёРґРёС‚ С‚РѕлСЊРєРѕ С€РёС„СЂРѕС‚еРєСЃС‚.
 
 use cipherchat_crypto::SecretKey;
 use cipherchat_desktop::{api::Api, ws};
@@ -34,27 +34,27 @@ async fn e2e_encrypted_direct_chat() {
     let secret_a = SecretKey::generate();
     let secret_b = SecretKey::generate();
 
-    // РџСѓР±Р»РёРєСѓРµРј РїСѓР±Р»РёС‡РЅС‹Рµ РєР»СЋС‡Рё (РєР°Рє РґРµР»Р°РµС‚ РєР»РёРµРЅС‚ РїРѕСЃР»Рµ РІС…РѕРґР°).
+    // РџСѓблРёРєСѓеРј РїСѓблРёС‡РЅС‹е РєлСЋС‡Рё (РєаРє РґелаеС‚ РєлРёеРЅС‚ РїРѕСЃле РІС…РѕРґа).
     api_a.publish_key(&secret_a.public_b64()).await.expect("publish A");
     api_b.publish_key(&secret_b.public_b64()).await.expect("publish B");
 
-    // Alice РЅР°С…РѕРґРёС‚ Bob, СЃРѕР·РґР°С‘С‚ direct.
+    // Alice РЅаС…РѕРґРёС‚ Bob, СЃРѕзРґаС‘С‚ direct.
     let found = api_a.search_users("BobE").await.expect("search");
     let peer = found.iter().find(|u| u.id == id_b).expect("Bob in search");
     let chat = api_a.create_direct(peer.id).await.expect("create direct");
 
-    // WS РѕР±РµРёС… СЃС‚РѕСЂРѕРЅ.
+    // WS РѕбеРёС… СЃС‚РѕСЂРѕРЅ.
     let ws_url = base().replacen("http", "ws", 1) + "/ws";
     let tok_a = api_a.token.read().unwrap().clone().unwrap();
     let tok_b = api_b.token.read().unwrap().clone().unwrap();
     let (ws_a, mut rx_a) = ws::connect(&ws_url, &tok_a).await.expect("ws A");
     let (_ws_b, mut rx_b) = ws::connect(&ws_url, &tok_b).await.expect("ws B");
 
-    // Alice С€РёС„СЂСѓРµС‚ СЃРѕРѕР±С‰РµРЅРёРµ РїСѓР±Р»РёС‡РЅС‹Рј РєР»СЋС‡РѕРј Bob.
-    let plaintext = "РЎРµРєСЂРµС‚РЅРѕРµ СЃРѕРѕР±С‰РµРЅРёРµ рџ”ђ";
+    // Alice С€РёС„СЂСѓеС‚ СЃРѕРѕбС‰еРЅРёе РїСѓблРёС‡РЅС‹Рј РєлСЋС‡РѕРј Bob.
+    let plaintext = "РЎеРєСЂеС‚РЅРѕе СЃРѕРѕбС‰еРЅРёе рџ”ђ";
     let pub_b = api_b.public_key(id_b).await.expect("key").expect("published");
     let encrypted = secret_a.encrypt_b64(&pub_b, plaintext.as_bytes()).expect("encrypt");
-    assert_ne!(encrypted, plaintext, "СЃРѕРѕР±С‰РµРЅРёРµ РґРѕР»Р¶РЅРѕ Р±С‹С‚СЊ Р·Р°С€РёС„СЂРѕРІР°РЅРѕ!");
+    assert_ne!(encrypted, plaintext, "СЃРѕРѕбС‰еРЅРёе РґРѕлжРЅРѕ бС‹С‚СЊ заС€РёС„СЂРѕРІаРЅРѕ!");
     let ev = json!({
         "type": "message:new",
         "payload": { "chatId": chat.id, "clientMsgId": Uuid::new_v4().to_string(),
@@ -62,7 +62,7 @@ async fn e2e_encrypted_direct_chat() {
     });
     ws_a.outgoing.send(ev.to_string()).unwrap();
 
-    // Bob РїРѕР»СѓС‡Р°РµС‚ message:new Рё СЂР°СЃС€РёС„СЂРѕРІС‹РІР°РµС‚ СЃРІРѕРёРј СЃРµРєСЂРµС‚РЅС‹Рј + pub A.
+    // Bob РїРѕлСѓС‡аеС‚ message:new Рё СЂаСЃС€РёС„СЂРѕРІС‹РІаеС‚ СЃРІРѕРёРј СЃеРєСЂеС‚РЅС‹Рј + pub A.
     let deadline = Instant::now() + Duration::from_secs(10);
     let mut decrypted = None;
     while Instant::now() < deadline {
@@ -81,7 +81,7 @@ async fn e2e_encrypted_direct_chat() {
         }
     }
     assert_eq!(decrypted.as_deref(), Some(plaintext));
-    println!("E2E-С€РёС„СЂРѕРІР°РЅРёРµ direct-С‡Р°С‚РѕРІ СЂР°Р±РѕС‚Р°РµС‚ вњ… (СЃРµСЂРІРµСЂ РІРёРґРёС‚ С‚РѕР»СЊРєРѕ С€РёС„СЂРѕС‚РµРєСЃС‚)");
+    println!("E2E-С€РёС„СЂРѕРІаРЅРёе direct-С‡аС‚РѕРІ СЂабРѕС‚аеС‚ вњ… (СЃеСЂРІеСЂ РІРёРґРёС‚ С‚РѕлСЊРєРѕ С€РёС„СЂРѕС‚еРєСЃС‚)");
     
 }
 
