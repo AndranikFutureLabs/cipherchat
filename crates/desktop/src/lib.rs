@@ -4,6 +4,8 @@ pub mod api;
 pub mod app;
 pub mod audio;
 pub mod call;
+#[cfg(target_os = "android")]
+pub mod android;
 pub mod remote;
 pub mod rhost;
 pub mod ws;
