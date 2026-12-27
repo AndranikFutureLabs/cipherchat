@@ -383,6 +383,20 @@ impl App {
                 }
             }
             "direct_created" => {
+                // Открываем созданный/существующий диалог сразу
+                if let Ok(id) = serde_json::from_str::<uuid::Uuid>(data) {
+                    self.chat_is_direct = true;
+                    self.screen = Screen::Chat(id);
+                    self.messages.clear();
+                    self.connect_ws();
+                    let api = self.clone_api();
+                    let tx = self.ui_events_tx.clone();
+                    self.rt.spawn(async move {
+                        let r = api.messages(id).await
+                            .map(|l| format!("ok:messages:{}", serde_json::to_string(&l).unwrap_or_default()));
+                        let _ = tx.send(r.unwrap_or_else(|e| format!("err:{e}")));
+                    });
+                }
                 self.reload_chats();
             }
             "ai_result" => {
