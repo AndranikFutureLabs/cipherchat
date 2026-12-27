@@ -51,10 +51,10 @@ async fn e2e_encrypted_direct_chat() {
     let (_ws_b, mut rx_b) = ws::connect(&ws_url, &tok_b).await.expect("ws B");
 
     // Alice С€РёС„СЂСѓеС‚ СЃРѕРѕбС‰еРЅРёе РїСѓблРёС‡РЅС‹Рј РєлСЋС‡РѕРј Bob.
-    let plaintext = "РЎеРєСЂеС‚РЅРѕе СЃРѕРѕбС‰еРЅРёе рџ”ђ";
+    let plaintext = "Секретное сообщение 🔐";
     let pub_b = api_b.public_key(id_b).await.expect("key").expect("published");
     let encrypted = secret_a.encrypt_b64(&pub_b, plaintext.as_bytes()).expect("encrypt");
-    assert_ne!(encrypted, plaintext, "СЃРѕРѕбС‰еРЅРёе РґРѕлжРЅРѕ бС‹С‚СЊ заС€РёС„СЂРѕРІаРЅРѕ!");
+    assert_ne!(encrypted, plaintext, "сообщение должно быть зашифровано!");
     let ev = json!({
         "type": "message:new",
         "payload": { "chatId": chat.id, "clientMsgId": Uuid::new_v4().to_string(),
@@ -81,7 +81,7 @@ async fn e2e_encrypted_direct_chat() {
         }
     }
     assert_eq!(decrypted.as_deref(), Some(plaintext));
-    println!("E2E-С€РёС„СЂРѕРІаРЅРёе direct-С‡аС‚РѕРІ СЂабРѕС‚аеС‚ вњ… (СЃеСЂРІеСЂ РІРёРґРёС‚ С‚РѕлСЊРєРѕ С€РёС„СЂРѕС‚еРєСЃС‚)");
+    println!("E2E-шифрование direct-чатов работает ✅ (сервер видит только шифротекст)");
     
 }
 

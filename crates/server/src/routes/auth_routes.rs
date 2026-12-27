@@ -35,12 +35,12 @@ pub async fn register(State(state): State<AppState>, Json(req): Json<RegisterReq
     use axum::response::IntoResponse;
     let email = req.email.trim().to_lowercase();
     if email.is_empty() {
-        return code400("email РѕбСЏзаС‚елеРЅ").into_response();
+        return code400("email обязателен").into_response();
     }
     let existing: Option<(Uuid,)> = sqlx::query_as("SELECT id FROM users WHERE email = $1")
         .bind(&email).fetch_optional(&*state.pool).await.unwrap();
     if existing.is_some() {
-        return (StatusCode::CONFLICT, Json(json!({"error": "РџРѕлСЊзРѕРІаС‚елСЊ СЃ С‚аРєРёРј email Сѓже СЃСѓС‰еСЃС‚РІСѓеС‚"}))).into_response();
+        return (StatusCode::CONFLICT, Json(json!({"error": "Пользователь с таким email уже существует"}))).into_response();
     }
     issue_code(state, email, "register", req.display_name).await.into_response()
 }
@@ -56,7 +56,7 @@ pub async fn register_verify(State(state): State<AppState>, Json(req): Json<Veri
     use axum::response::IntoResponse;
     let email = req.email.trim().to_lowercase();
     if !consume_code(&state, &email, &req.code, "register").await {
-        return code400("РќеРІеСЂРЅС‹Р№ РёлРё РїСЂРѕСЃСЂРѕС‡еРЅРЅС‹Р№ РєРѕРґ").into_response();
+        return code400("Неверный или просроченный код").into_response();
     }
     let display_name: String = sqlx::query(
         "SELECT display_name FROM email_codes WHERE email = $1 AND purpose = 'register'")
@@ -85,7 +85,7 @@ pub async fn login(State(state): State<AppState>, Json(req): Json<LoginReq>) -> 
     let existing: Option<(Uuid,)> = sqlx::query_as("SELECT id FROM users WHERE email = $1")
         .bind(&email).fetch_optional(&*state.pool).await.unwrap();
     if existing.is_none() {
-        return (StatusCode::NOT_FOUND, Json(json!({"error": "РџРѕлСЊзРѕРІаС‚елСЊ РЅе РЅаР№РґеРЅ. Р—аСЂеРіРёСЃС‚СЂРёСЂСѓР№С‚еСЃСЊ."}))).into_response();
+        return (StatusCode::NOT_FOUND, Json(json!({"error": "Пользователь не найден. Зарегистрируйтесь."}))).into_response();
     }
     issue_code(state, email, "login", None).await.into_response()
 }
@@ -95,7 +95,7 @@ pub async fn login_verify(State(state): State<AppState>, Json(req): Json<VerifyR
     use axum::response::IntoResponse;
     let email = req.email.trim().to_lowercase();
     if !consume_code(&state, &email, &req.code, "login").await {
-        return code400("РќеРІеСЂРЅС‹Р№ РёлРё РїСЂРѕСЃСЂРѕС‡еРЅРЅС‹Р№ РєРѕРґ").into_response();
+        return code400("Неверный или просроченный код").into_response();
     }
     let row: Option<(Uuid,)> = sqlx::query_as("SELECT id FROM users WHERE email = $1")
         .bind(&email).fetch_optional(&*state.pool).await.unwrap();
@@ -105,7 +105,7 @@ pub async fn login_verify(State(state): State<AppState>, Json(req): Json<VerifyR
                 .bind(user_id).bind(now_ms()).execute(&*state.pool).await.ok();
             auth_success(&state, user_id).into_response()
         }
-        None => (StatusCode::NOT_FOUND, Json(json!({"error": "РџРѕлСЊзРѕРІаС‚елСЊ РЅе РЅаР№РґеРЅ"}))).into_response(),
+        None => (StatusCode::NOT_FOUND, Json(json!({"error": "Пользователь не найден"}))).into_response(),
     }
 }
 
@@ -253,7 +253,7 @@ async fn issue_code(
     if let Err(ref e) = send {
         tracing::error!("SMTP send to {email} failed: {e:#}");
     }
-    let mut out = json!({ "success": send.is_ok(), "message": "РљРѕРґ РѕС‚РїСЂаРІлеРЅ РЅа email" });
+    let mut out = json!({ "success": send.is_ok(), "message": "Код отправлен на email" });
     // DEV-СЂежРёРј РёлРё СЃбРѕР№ РїРѕС‡С‚С‹: РѕС‚РґаС‘Рј РєРѕРґ РІ РѕС‚РІеС‚е (РєаРє РІ v0.1).
     if send.is_err() || state.config.dev_mode {
         out["code"] = json!(code);

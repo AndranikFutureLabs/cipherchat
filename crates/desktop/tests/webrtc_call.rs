@@ -28,7 +28,7 @@ async fn wait_event(rx: &mut tokio::sync::mpsc::UnboundedReceiver<String>, kind:
             }
         }
     }
-    panic!("РЅе РґРѕжРґалРёСЃСЊ СЃРѕбС‹С‚РёСЏ {kind}");
+    panic!("не дождались события {kind}");
 }
 
 fn send_signal(out: &tokio::sync::mpsc::UnboundedSender<String>, kind: &str, to: Uuid, field: &str, value: &str) {
@@ -82,7 +82,7 @@ async fn webrtc_call_flow() {
                     == webrtc::data_channel::data_channel_state::RTCDataChannelState::Open
                 {
                     a_open = true;
-                    println!("A: data channel РѕС‚РєСЂС‹С‚");
+                    println!("A: data channel открыт");
                 }
             }
         }
@@ -97,16 +97,16 @@ async fn webrtc_call_flow() {
                     == webrtc::data_channel::data_channel_state::RTCDataChannelState::Open
                 {
                     b_open = true;
-                    println!("B: data channel РѕС‚РєСЂС‹С‚");
+                    println!("B: data channel открыт");
                 }
             }
         }
         if st_a == webrtc::peer_connection::peer_connection_state::RTCPeerConnectionState::Failed {
-            panic!("WebRTC СЃРѕеРґРёРЅеРЅРёе A РїеСЂеС€лРѕ РІ Failed");
+            panic!("WebRTC соединение A перешло в Failed");
         }
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
-    assert!(a_open, "data channel РЅе РѕС‚РєСЂС‹лСЃСЏ Сѓ A");
-    assert!(b_open, "data channel РЅе РѕС‚РєСЂС‹лСЃСЏ Сѓ B");
-    println!("WebRTC-зРІРѕРЅРѕРє: P2P СѓСЃС‚аРЅРѕРІлеРЅРѕ, data channels РѕС‚РєСЂС‹С‚С‹ вњ…");
+    assert!(a_open, "data channel не открылся у A");
+    assert!(b_open, "data channel не открылся у B");
+    println!("WebRTC-звонок: P2P установлено, data channels открыты ✅");
 }

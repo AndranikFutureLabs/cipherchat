@@ -596,7 +596,7 @@ impl App {
             for u in self.search_results.clone() {
                 ui.horizontal(|ui| {
                     let name = u.displayName.clone().unwrap_or_else(|| u.id.to_string()[..8].into());
-                    ui.label(RichText::new(format!("СЂСџвЂВ¤ {name}")));
+                    ui.label(RichText::new(format!("👤 {name}")));
                     if ui.small_button("💬 Диалог").clicked() {
                         let api = self.clone_api();
                         let peer = u.id;
@@ -628,7 +628,7 @@ impl App {
                     continue;
                 }
                 ui.horizontal(|ui| {
-                    ui.label(format!("СЂСџвЂњСћ {}", d.title.clone().unwrap_or_default()));
+                    ui.label(format!("рџ“ў {}", d.title.clone().unwrap_or_default()));
                     if ui.small_button("➕ Подписаться").clicked() {
                         let api = self.clone_api();
                         let id = d.id;
@@ -826,7 +826,7 @@ impl App {
                         remote::select_monitor(&tx, t, sel_monitor);
                     }
                 }
-                if ui.button("СЂСџвЂњвЂ№ В буфер хоста").clicked() {
+                if ui.button("📋 В буфер хоста").clicked() {
                     if let (Some(tx), Some(t)) = (self.remote_tx.clone(), target.or(self.remote_target)) {
                         let text = self.remote_clipboard_text.clone();
                         if !text.is_empty() {
@@ -1101,7 +1101,7 @@ impl App {
     fn ui_call(&mut self, ctx: &egui::Context, peer: Uuid) {
         egui::TopBottomPanel::top("call_top").show(ctx, |ui| {
             ui.horizontal(|ui| {
-                if ui.button("РІвЂ С’").clicked() {
+                if ui.button("в†ђ").clicked() {
                     self.screen = Screen::Chats;
                 }
                 ui.label(RichText::new("📞 Звонок").size(18.0).strong());
@@ -1128,7 +1128,7 @@ impl App {
                     }
                     ui.add_space(20.0);
                 }
-                ui.label(RichText::new(format!("СЂСџвЂВ¤ {}", peer)).size(16.0));
+                ui.label(RichText::new(format!("👤 {}", peer)).size(16.0));
                 ui.add_space(16.0);
                 ui.label(RichText::new(&self.call_status).size(20.0));
                 ui.add_space(24.0);
@@ -1166,7 +1166,7 @@ impl App {
             .unwrap_or_else(|| "Чат".into());
         egui::TopBottomPanel::top("chat_top").show(ctx, |ui| {
             ui.horizontal(|ui| {
-                if ui.button("РІвЂ С’").clicked() {
+                if ui.button("в†ђ").clicked() {
                     self.screen = Screen::Chats;
                 }
                 ui.label(RichText::new(chat_title).size(18.0).strong());
