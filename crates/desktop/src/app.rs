@@ -45,6 +45,9 @@ pub struct App {
     pub new_chat_title: String,
     pub search_query: String,
     pub search_results: Vec<crate::api::User>,
+    pub last_error: String,
+    pub about_open: bool,
+    pub logo_tex: Option<egui::TextureHandle>,
     pub discover: Vec<Chat>,
     pub joined_chat_ids: Vec<Uuid>,
 
@@ -181,6 +184,9 @@ impl App {
             new_chat_title: String::new(),
             search_query: String::new(),
             search_results: Vec::new(),
+            last_error: String::new(),
+            about_open: false,
+            logo_tex: None,
             discover: Vec::new(),
             joined_chat_ids: Vec::new(),
             messages: Vec::new(),
@@ -241,6 +247,20 @@ impl App {
     /// Общая отрисовка кадра: используется eframe (desktop) и ручным
     /// winit-лупом на Android.
     pub fn update_view(&mut self, ctx: &egui::Context) {
+        // Логотип: грузим один раз
+        if self.logo_tex.is_none() {
+            if let Ok(img) = image::load_from_memory(include_bytes!("../icon.png")) {
+                let rgba = img.to_rgba8();
+                let size = [rgba.width() as usize, rgba.height() as usize];
+                let tex = ctx.load_texture("logo",
+                    egui::ColorImage::from_rgba_unmultiplied(size, &rgba.into_raw()),
+                    egui::TextureOptions::default());
+                self.logo_tex = Some(tex);
+            }
+        }
+        if self.about_open {
+            self.draw_about(ctx);
+        }
         // РСћРЎвЂР СР Р…РВ°РЎРЏ РЎвЂљРВµР СР В° + РЎвЂћРС‘РЎР‚Р СР ВµРР…РР…РЎвЂ№Рв„– РВ°РС”РЎвЂ РВµРР…РЎвЂљ.
         let mut visuals = egui::Visuals::dark();
         visuals.panel_fill = Color32::from_rgb(13, 18, 32);
@@ -290,7 +310,10 @@ impl App {
         self.busy = false;
         let Some((kind, payload)) = ev.split_once(':') else { return };
         match kind {
-            "err" => self.auth_error = payload.to_string(),
+            "err" => {
+                self.auth_error = payload.to_string();
+                self.last_error = payload.to_string();
+            }
             "ok" => self.handle_ok(payload),
             _ => {}
         }
@@ -356,6 +379,7 @@ impl App {
             "search" => {
                 if let Ok(list) = serde_json::from_str::<Vec<crate::api::User>>(data) {
                     self.search_results = list;
+                    self.last_error.clear();
                 }
             }
             "direct_created" => {
@@ -436,6 +460,37 @@ impl App {
     }
 
     // РІвЂќР‚РІвЂќР‚ Auth РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚РІвЂќР‚
+    fn draw_about(&mut self, ctx: &egui::Context) {
+        egui::Window::new("ℹ О программе")
+            .collapsible(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.vertical_centered(|ui| {
+                    if let Some(tex) = &self.logo_tex {
+                        ui.add(egui::Image::from_texture(egui::load::SizedTexture::new(tex.id(), tex.size_vec2()))
+                                    .rounding(20.0));
+                    }
+                    ui.add_space(8.0);
+                    ui.label(egui::RichText::new(format!(
+                        "CipherChat v{}",
+                        env!("CARGO_PKG_VERSION")
+                    )).size(20.0).strong());
+                    ui.label("E2E-мессенджер на Rust");
+                    ui.add_space(10.0);
+                    ui.label(egui::RichText::new("Разработчик:").weak());
+                    ui.label("Алавердян Андраник Аршикович");
+                    ui.add_space(6.0);
+                    ui.label(egui::RichText::new("Telegram: @AndranikFutureLabs")
+                        .color(Color32::from_rgb(91, 140, 255)));
+                    ui.label(egui::RichText::new("© 2026 AndranikFutureLabs").weak().small());
+                    ui.add_space(8.0);
+                    if ui.button("Закрыть").clicked() {
+                        self.about_open = false;
+                    }
+                });
+            });
+    }
+
     fn ui_auth(&mut self, ctx: &egui::Context) {
         egui::CentralPanel::default()
             .frame(egui::Frame::none().fill(Color32::from_rgb(13, 18, 32)))
@@ -449,6 +504,12 @@ impl App {
                     .show(ui, |ui| {
                         ui.set_width(340.0);
                         ui.vertical_centered(|ui| {
+                            if let Some(tex) = &self.logo_tex {
+                                ui.add(egui::Image::from_texture(egui::load::SizedTexture::new(tex.id(), tex.size_vec2()))
+                                    
+                                    .rounding(16.0));
+                                ui.add_space(6.0);
+                            }
                             ui.label(egui::RichText::new("Cipher")
                                 .size(32.0).strong()
                                 .color(Color32::from_rgb(91, 140, 255)));
@@ -541,8 +602,16 @@ impl App {
     fn ui_chats(&mut self, ctx: &egui::Context) {
         egui::TopBottomPanel::top("chats_top").show(ctx, |ui| {
             ui.horizontal(|ui| {
+                ui.add_space(2.0);
+                if let Some(tex) = &self.logo_tex {
+                    ui.add(egui::Image::from_texture(egui::load::SizedTexture::new(tex.id(), tex.size_vec2()))
+                        .rounding(6.0));
+                }
                 ui.label(RichText::new("Чаты").size(18.0).strong());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button("ℹ").clicked() {
+                        self.about_open = !self.about_open;
+                    }
                     if ui.button("🖥 Remote").clicked() {
                         self.screen = Screen::Remote;
                     }
@@ -610,6 +679,9 @@ impl App {
                 });
             if self.search_results.is_empty() && !self.search_query.is_empty() {
                 ui.label(egui::RichText::new("Ничего не найдено — проверьте email или имя собеседника").weak().small());
+            }
+            if !self.last_error.is_empty() {
+                ui.label(egui::RichText::new(&self.last_error).color(Color32::from_rgb(255, 110, 110)).small());
             }
             }
             ui.separator();
