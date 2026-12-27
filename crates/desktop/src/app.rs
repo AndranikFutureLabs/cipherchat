@@ -546,7 +546,7 @@ impl App {
                     if ui.button("🖥 Remote").clicked() {
                         self.screen = Screen::Remote;
                     }
-                    if ui.button("РІСљРЃ AI").clicked() {
+                    if ui.button("✨ AI").clicked() {
                         self.screen = Screen::Ai;
                     }
                     if ui.button("＋ Создать").clicked() && !self.new_chat_title.is_empty() {
@@ -570,7 +570,7 @@ impl App {
             ui.horizontal(|ui| {
                 ui.label("🔍 Поиск людей:");
                 if ui.add(egui::TextEdit::singleline(&mut self.search_query)
-                    .hint_text("имя или @username").desired_width(200.0)).lost_focus()
+                    .hint_text("имя, @username или email").desired_width(200.0)).lost_focus()
                     && !self.search_query.is_empty()
                 {
                     let api = self.clone_api();
@@ -608,6 +608,9 @@ impl App {
                         });
                     }
                 });
+            if self.search_results.is_empty() && !self.search_query.is_empty() {
+                ui.label(egui::RichText::new("Ничего не найдено — проверьте email или имя собеседника").weak().small());
+            }
             }
             ui.separator();
             // Каталог каналов: discover + подписка.
