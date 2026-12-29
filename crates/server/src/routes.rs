@@ -5,6 +5,7 @@ pub mod auth_routes;
 pub mod chats;
 pub mod files;
 pub mod keys;
+pub mod tg_files;
 
 use axum::routing::{get, post};
 use axum::Router;
@@ -39,6 +40,8 @@ pub fn router(state: AppState) -> Router {
         .route("/discover", get(chats::discover))
         // Files
         .route("/files", post(files::upload))
+        .route("/files/tg", post(tg_files::tg_upload))
+        .route("/files/tg/{id}", get(tg_files::tg_download))
         // AI Studio
         .route("/aistudio/article", post(aistudio::article))
         .route("/aistudio/image", post(aistudio::image))

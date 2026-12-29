@@ -11,6 +11,7 @@ use crate::config::Config;
 pub struct AppState {
     pub config: Arc<Config>,
     pub pool: Arc<sqlx::PgPool>,
+    pub http: reqwest::Client,
     inner: Arc<Inner>,
 }
 
@@ -32,6 +33,7 @@ impl AppState {
         Ok(Self {
             config: Arc::new(config),
             pool: Arc::new(pool),
+            http: reqwest::Client::new(),
             inner: Arc::new(Inner { online: RwLock::new(HashMap::new()) }),
         })
     }

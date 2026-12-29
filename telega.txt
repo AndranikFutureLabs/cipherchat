@@ -1,0 +1,6 @@
+@CipherChatNEWbot   9043484505:AAFFwatF4VnEnkgIpLbn0fTxlkuAUcH27BA
+
+💬 Исходный чат (из какого чата/канала)
+ ├ id: -1005928574411
+ ├ title: CipherChatHran
+ └ type: channel
