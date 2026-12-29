@@ -49,6 +49,7 @@ pub fn router(state: AppState) -> Router {
         .route("/aistudio/image", post(aistudio::image))
         .route("/aistudio/text", post(aistudio::text))
         .nest_service("/uploads", tower_http::services::ServeDir::new(&state.config.uploads_dir))
+        .layer(axum::extract::DefaultBodyLimit::max(1900 * 1024 * 1024))
         .with_state(state)
 }
 
