@@ -112,7 +112,6 @@ pub async fn tg_upload(
 
 /// GET /files/tg/{id} — скачивание (стрим с диска Bot API).
 pub async fn tg_download(
-    auth: AuthUser,
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
 ) -> impl IntoResponse {
@@ -126,15 +125,8 @@ pub async fn tg_download(
     let Some((tg_file_id, name, mime, size)) = row.ok().flatten() else {
         return (StatusCode::NOT_FOUND, Json(json!({"error": "файл не найден"}))).into_response();
     };
-    let _ = auth.user_id; // доступ: любой авторизованный (файлы могут пересылаться в чатах)
 
     // getFile — резолв локального пути (проверяем владельца)
-    let owner: Option<Uuid> = sqlx::query_scalar("SELECT user_id FROM tg_files WHERE id = $1")
-        .bind(id).fetch_optional(&*state.pool).await.ok().flatten();
-    if owner != Some(auth.user_id) {
-        // разрешаем скачивание всем авторизованным (файл будет пересылаться в чатах)
-    }
-
     let client = state.http.clone();
     let resp = client
         .get(format!("{base}/bot{token}/getFile?file_id={tg_file_id}"))

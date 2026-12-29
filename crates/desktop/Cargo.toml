@@ -12,6 +12,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 egui_commonmark = "0.18"
+rfd = "0.15"
 cipherchat-types = { path = "../types" }
 cipherchat-crypto = { path = "../crypto" }
 cipherchat-remote-protocol = { path = "../remote-protocol" }

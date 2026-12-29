@@ -54,6 +54,9 @@ pub struct App {
     // chat
     pub messages: Vec<Message>,
     pub input: String,
+    pub attach_path: Option<String>,
+    pub attach_name: String,
+    pub attach_uploading: bool,
     pub ws_out: Option<ws::WsClient>,
     pub ui_events: std::sync::mpsc::Receiver<String>,
     pub ui_events_tx: std::sync::mpsc::Sender<String>,
@@ -191,6 +194,9 @@ impl App {
             joined_chat_ids: Vec::new(),
             messages: Vec::new(),
             input: String::new(),
+            attach_path: None,
+            attach_name: String::new(),
+            attach_uploading: false,
             ws_out: None,
             ui_events: rx,
             ui_events_tx: tx,
@@ -375,6 +381,11 @@ impl App {
             }
             "joined" => {
                 self.reload_chats();
+            }
+            "attach_uploaded" => {
+                self.attach_uploading = false;
+                self.attach_path = None;
+                self.input = data.to_string();
             }
             "search" => {
                 if let Ok(list) = serde_json::from_str::<Vec<crate::api::User>>(data) {
@@ -1266,11 +1277,20 @@ impl App {
         });
         egui::TopBottomPanel::bottom("chat_input").show(ctx, |ui| {
             ui.horizontal(|ui| {
-                let send_btn = ui.add_enabled(!self.input.is_empty(), egui::Button::new("РІС›В¤"));
+                let send_btn = ui.add_enabled(!self.input.is_empty(), egui::Button::new("➤"));
                 let input = ui.add(egui::TextEdit::singleline(&mut self.input)
-                    .hint_text("Сообщение…").desired_width(ui.available_width()));
+                    .hint_text("Сообщение…").desired_width(ui.available_width().min(430.0)));
+                    if ui.button("📎").clicked() {
+                        if let Some(path) = rfd::FileDialog::new().pick_file() {
+                            self.attach_name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                            self.attach_path = Some(path.display().to_string());
+                        }
+                    }
+                    if self.attach_uploading {
+                        ui.spinner();
+                    }
                 let enter = input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                if ((send_btn.clicked() || enter) && !self.input.is_empty()) {
+                if ((send_btn.clicked() || enter) && !self.input.is_empty() && self.attach_path.is_none()) {
                     let text = std::mem::take(&mut self.input);
                     // E2E РТ‘РВ»РЎРЏ direct-РЎвЂЎРВ°РЎвЂљРС•РР†: РЎв‚¬РС‘РЎвЂћРЎР‚РЎС“РВµР С РС”РВ»РЎР‹РЎвЂЎРС•Р С РЎРѓРС•РВ±РВµРЎРѓРВµРТ‘РР…РС‘РС”РВ°.
                     let content = if self.chat_is_direct {
@@ -1295,6 +1315,22 @@ impl App {
                     } else {
                         self.status = "WS не подключён".into();
                     }
+                }
+                if (send_btn.clicked() || enter) && self.attach_path.is_some() && !self.attach_uploading {
+                    let api = self.clone_api();
+                    let path = self.attach_path.clone().unwrap();
+                    let name = self.attach_name.clone();
+                    let tx = self.ui_events_tx.clone();
+                    self.attach_uploading = true;
+                    self.rt.spawn(async move {
+                        let r = api.upload_tg_file(&path, &name).await
+                            .map(|v| {
+                                let id = v["id"].as_str().unwrap_or_default();
+                                let n = v["name"].as_str().unwrap_or(&name).to_string();
+                                format!("ok:attach_uploaded:📎 {}\nhttps://cipherchat.ru/files/tg/{}", n, id)
+                            });
+                        let _ = tx.send(r.unwrap_or_else(|e| format!("err:загрузка файла: {e}")));
+                    });
                 }
             });
         });

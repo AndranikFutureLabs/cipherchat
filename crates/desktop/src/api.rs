@@ -153,6 +153,18 @@ impl Api {
         Ok(serde_json::from_value(v)?)
     }
 
+    /// POST /files/tg?name=… — загрузка файла в Telegram-хранилище (multipart не нужен: raw body).
+    pub async fn upload_tg_file(&self, path: &str, name: &str) -> Result<Value> {
+        let data = std::fs::read(path)?;
+        let mut req = self.http.post(format!("/files/tg?name={}&mime=application/octet-stream", name));
+        req = req.header("Content-Type", "application/octet-stream");
+        if let Some(t) = self.auth() {
+            req = req.bearer_auth(t);
+        }
+        let resp = req.body(data).timeout(std::time::Duration::from_secs(3600)).send().await?;
+        Self::parse(resp).await
+    }
+
     /// GET /users/search?q=
     pub async fn search_users(&self, q: &str) -> Result<Vec<User>> {
         let v = self.get(&format!("/users/search?q={}", urlencode(q))).await?;
