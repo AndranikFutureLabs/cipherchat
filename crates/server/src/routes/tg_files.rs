@@ -150,13 +150,20 @@ pub async fn tg_download(
         return (StatusCode::BAD_GATEWAY, Json(json!({"error": "file_path не получен"}))).into_response();
     };
 
-    // файл на диске этого же VPS: /opt/telegram-bot-api-var/<bot_token>/<file_path>
-    let full = format!("/opt/telegram-bot-api-var/{token}/{file_path}");
-    let file = match tokio::fs::File::open(&full).await {
-        Ok(f) => f,
-        Err(e) => return (StatusCode::NOT_FOUND, Json(json!({"error": format!("файл на диске: {e}")}))).into_response(),
+    // файл на диске Bot API VPS: раздаётся через его nginx /tgfiles/<file_path>
+    let dl_base = std::env::var("TBA_DOWNLOAD_URL").unwrap_or_default();
+    if dl_base.is_empty() {
+        return (StatusCode::SERVICE_UNAVAILABLE, Json(json!({"error": "TBA_DOWNLOAD_URL не задан"}))).into_response();
+    }
+    let url = format!("{dl_base}/{file_path}");
+    let resp = match state.http.get(&url).timeout(std::time::Duration::from_secs(3600)).send().await {
+        Ok(r) => r,
+        Err(e) => return (StatusCode::BAD_GATEWAY, Json(json!({"error": format!("download: {e}")}))).into_response(),
     };
-    let stream = tokio_util::io::ReaderStream::new(file);
+    if !resp.status().is_success() {
+        return (StatusCode::NOT_FOUND, Json(json!({"error": format!("Bot API files: {}", resp.status())}))).into_response();
+    }
+    let stream = resp.bytes_stream();
     (
         StatusCode::OK,
         [
