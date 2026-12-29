@@ -114,6 +114,18 @@ async fn api_post(api: &Api, path: &str, body: &serde_json::Value) -> anyhow::Re
 }
 
 impl App {
+impl App {
+    /// Диалог выбора файла: только desktop (на Android — недоступно).
+    #[cfg(not(target_os = "android"))]
+    fn pick_file_dialog() -> Option<std::path::PathBuf> {
+        rfd::FileDialog::new().pick_file()
+    }
+
+    #[cfg(target_os = "android")]
+    fn pick_file_dialog() -> Option<std::path::PathBuf> {
+        None
+    }
+
     fn session_path() -> Option<std::path::PathBuf> {
         dirs::config_dir().map(|d| d.join("cipherchat").join("session.json"))
     }
@@ -1281,7 +1293,7 @@ impl App {
                 let input = ui.add(egui::TextEdit::singleline(&mut self.input)
                     .hint_text("Сообщение…").desired_width(ui.available_width().min(430.0)));
                     if ui.button("📎").clicked() {
-                        if let Some(path) = rfd::FileDialog::new().pick_file() {
+                        if let Some(path) = Self::pick_file_dialog() {
                             self.attach_name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
                             self.attach_path = Some(path.display().to_string());
                         }
