@@ -15,6 +15,8 @@ use crate::{auth::AuthUser, state::AppState};
 
 pub fn router(state: AppState) -> Router {
     Router::new()
+        // Большие файлы в Telegram-хранилище: лимит тела ~1.9 ГБ
+        .layer(axum::extract::DefaultBodyLimit::max(1900 * 1024 * 1024))
         .route("/", get(health))
         .route("/health", get(health))
         .route("/ws", get(crate::ws::ws_handler))

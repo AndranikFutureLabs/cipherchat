@@ -4,3 +4,6 @@
  ├ id: -1005928574411
  ├ title: CipherChatHran
  └ type: channel
+
+api_id =37680696
+api_hash = a4fe9e8ba4d83550312ae2e4ccc47d9e
