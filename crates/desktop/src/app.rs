@@ -629,7 +629,7 @@ impl App {
                     if ui.button("🖥 Remote").clicked() {
                         self.screen = Screen::Remote;
                     }
-                    if ui.button("✨ AI").clicked() {
+                    if ui.button("✨ AI Studio").clicked() {
                         self.screen = Screen::Ai;
                     }
                     if ui.button("＋ Создать").clicked() && !self.new_chat_title.is_empty() {
