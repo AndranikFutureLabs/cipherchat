@@ -114,7 +114,6 @@ async fn api_post(api: &Api, path: &str, body: &serde_json::Value) -> anyhow::Re
 }
 
 impl App {
-impl App {
     /// Диалог выбора файла: только desktop (на Android — недоступно).
     #[cfg(not(target_os = "android"))]
     fn pick_file_dialog() -> Option<std::path::PathBuf> {
