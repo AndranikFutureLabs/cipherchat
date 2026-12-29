@@ -155,7 +155,11 @@ pub async fn tg_download(
     if dl_base.is_empty() {
         return (StatusCode::SERVICE_UNAVAILABLE, Json(json!({"error": "TBA_DOWNLOAD_URL не задан"}))).into_response();
     }
-    let url = format!("{dl_base}/{file_path}");
+    let rel = file_path
+        .strip_prefix("/opt/tba-var/")
+        .map(|r| r.to_string())
+        .unwrap_or_else(|| file_path.clone());
+    let url = format!("{dl_base}/{rel}");
     let resp = match state.http.get(&url).timeout(std::time::Duration::from_secs(3600)).send().await {
         Ok(r) => r,
         Err(e) => return (StatusCode::BAD_GATEWAY, Json(json!({"error": format!("download: {e}")}))).into_response(),
