@@ -116,7 +116,6 @@ async fn api_post(api: &Api, path: &str, body: &serde_json::Value) -> anyhow::Re
 
 impl App {
     /// Диалог выбора файла: только desktop (на Android — недоступно).
-    #[cfg(not(target_os = "android"))]
     fn log_line(&self, msg: &str) {
         use std::io::Write;
         let ts = chrono::Local::now().format("%Y-%m-%d %H:%M:%S");
@@ -126,6 +125,7 @@ impl App {
         eprintln!("[{ts}] {msg}");
     }
 
+    #[cfg(not(target_os = "android"))]
     fn pick_file_dialog() -> Option<std::path::PathBuf> {
         rfd::FileDialog::new().pick_file()
     }
