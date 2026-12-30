@@ -342,6 +342,10 @@ impl App {
                 self.auth_error = payload.to_string();
                 self.last_error = payload.to_string();
                 self.log_line(&format!("ОШИБКА: {}", payload));
+                if payload.contains("401") {
+                    self.screen = Screen::Auth;
+                    self.auth_error = "Сессия истекла — войдите заново".into();
+                }
             }
             "ok" => self.handle_ok(payload),
             _ => {}
