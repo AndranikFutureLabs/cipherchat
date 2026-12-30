@@ -143,7 +143,11 @@ pub async fn tg_download(
     };
 
     // файл лежит локально: /opt/telegram-bot-api-var/<bot_token>/<file_path> (Bot API --local)
-    let full = format!("/opt/telegram-bot-api-var/{token}/{file_path}");
+    let full = if file_path.starts_with("/opt/") {
+        file_path.clone()
+    } else {
+        format!("/opt/telegram-bot-api-var/{token}/{file_path}")
+    };
     let file = match tokio::fs::File::open(&full).await {
         Ok(f) => f,
         Err(e) => return (StatusCode::NOT_FOUND, Json(json!({"error": format!("файл на диске: {e}")}))).into_response(),
