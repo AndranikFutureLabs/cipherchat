@@ -78,22 +78,57 @@ impl Api {
         Ok(())
     }
 
-    async fn get(&self, path: &str) -> Result<Value> {
-        let mut req = self.http.get(format!("{}{path}", self.base));
-        if let Some(t) = self.auth() {
-            req = req.bearer_auth(t);
+    /// Обновление токенов при 401. true — удалось, можно повторить запрос.
+    async fn try_refresh(&self) -> bool {
+        let rt_opt = match self.refresh_token.read() {
+            Ok(g) => g.clone(),
+            Err(_) => return false,
+        };
+        let Some(rt) = rt_opt else { return false };
+        let resp = self.http.post(format!("{}/auth/refresh", self.base))
+            .json(&serde_json::json!({"refreshToken": rt}))
+            .send().await;
+        match resp {
+            Ok(r) if r.status().is_success() => {
+                match r.json::<Value>().await {
+                    Ok(v) => self.save_tokens(&v).is_ok(),
+                    Err(_) => false,
+                }
+            }
+            _ => false,
         }
-        Self::parse(req.send().await?).await
+    }
+
+    async fn get(&self, path: &str) -> Result<Value> {
+        let build = |t: Option<String>| {
+            let mut req = self.http.get(format!("{}{path}", self.base));
+            if let Some(t) = t {
+                req = req.bearer_auth(t);
+            }
+            req
+        };
+        let first = build(self.auth()).send().await?;
+        if first.status() == reqwest::StatusCode::UNAUTHORIZED && self.try_refresh().await {
+            return Self::parse(build(self.auth()).send().await?).await;
+        }
+        Self::parse(first).await
     }
 
     async fn post(&self, path: &str, body: &Value, auth: bool) -> Result<Value> {
-        let mut req = self.http.post(format!("{}{path}", self.base)).json(body);
-        if auth {
-            if let Some(t) = self.auth() {
-                req = req.bearer_auth(t);
+        let build = |t: Option<String>| {
+            let mut req = self.http.post(format!("{}{path}", self.base)).json(body);
+            if auth {
+                if let Some(t) = t {
+                    req = req.bearer_auth(t);
+                }
             }
+            req
+        };
+        let first = build(self.auth()).send().await?;
+        if first.status() == reqwest::StatusCode::UNAUTHORIZED && auth && self.try_refresh().await {
+            return Self::parse(build(self.auth()).send().await?).await;
         }
-        Self::parse(req.send().await?).await
+        Self::parse(first).await
     }
 
     /// Регистрация с паролем (основной путь) → токены.
