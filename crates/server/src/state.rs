@@ -33,7 +33,7 @@ impl AppState {
         Ok(Self {
             config: Arc::new(config),
             pool: Arc::new(pool),
-            http: reqwest::Client::new(),
+            http: reqwest::Client::builder().no_proxy().build().unwrap_or_default(),
             inner: Arc::new(Inner { online: RwLock::new(HashMap::new()) }),
         })
     }

@@ -177,6 +177,22 @@ impl App {
     }
 
     pub fn new() -> Self {
+        // Логирование: файл logs/cipherchat.log (однократно)
+        static LOG_INIT: std::sync::Once = std::sync::Once::new();
+        LOG_INIT.call_once(|| {
+            let dir = dirs::data_dir().unwrap_or_else(|| std::path::PathBuf::from(".")).join("CipherChat").join("logs");
+            let _ = std::fs::create_dir_all(&dir);
+            let file_appender = tracing_appender::rolling::daily(&dir, "cipherchat.log");
+            let (file_writer, guard) = tracing_appender::non_blocking(file_appender);
+            std::mem::forget(guard);
+            tracing_subscriber::fmt()
+                .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env()
+                    .unwrap_or_else(|_| "info".into()))
+                .with_writer(file_writer)
+                .with_ansi(false)
+                .try_init().ok();
+            tracing::info!("CipherChat запущен, версия {}", env!("CARGO_PKG_VERSION"));
+        });
         let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
         let (tx, rx) = std::sync::mpsc::channel();
         let mut app = Self {
@@ -330,6 +346,7 @@ impl App {
             "err" => {
                 self.auth_error = payload.to_string();
                 self.last_error = payload.to_string();
+                tracing::error!("ошибка операции: {}", payload);
             }
             "ok" => self.handle_ok(payload),
             _ => {}
@@ -401,7 +418,9 @@ impl App {
             "search" => {
                 if let Ok(list) = serde_json::from_str::<Vec<crate::api::User>>(data) {
                     self.search_results = list;
+                    let found = self.search_results.len();
                     self.last_error.clear();
+                    tracing::info!("поиск: найдено {} пользователей", found);
                 }
             }
             "direct_created" => {
