@@ -48,6 +48,7 @@ pub struct App {
     pub last_error: String,
     pub about_open: bool,
     pub logo_tex: Option<egui::TextureHandle>,
+    pub log_path: std::path::PathBuf,
     pub discover: Vec<Chat>,
     pub joined_chat_ids: Vec<Uuid>,
 
@@ -116,6 +117,15 @@ async fn api_post(api: &Api, path: &str, body: &serde_json::Value) -> anyhow::Re
 impl App {
     /// Диалог выбора файла: только desktop (на Android — недоступно).
     #[cfg(not(target_os = "android"))]
+    fn log_line(&self, msg: &str) {
+        use std::io::Write;
+        let ts = chrono::Local::now().format("%Y-%m-%d %H:%M:%S");
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&self.log_path) {
+            let _ = writeln!(f, "[{ts}] {msg}");
+        }
+        eprintln!("[{ts}] {msg}");
+    }
+
     fn pick_file_dialog() -> Option<std::path::PathBuf> {
         rfd::FileDialog::new().pick_file()
     }
@@ -177,22 +187,6 @@ impl App {
     }
 
     pub fn new() -> Self {
-        // Логирование: файл logs/cipherchat.log (однократно)
-        static LOG_INIT: std::sync::Once = std::sync::Once::new();
-        LOG_INIT.call_once(|| {
-            let dir = dirs::data_dir().unwrap_or_else(|| std::path::PathBuf::from(".")).join("CipherChat").join("logs");
-            let _ = std::fs::create_dir_all(&dir);
-            let file_appender = tracing_appender::rolling::daily(&dir, "cipherchat.log");
-            let (file_writer, guard) = tracing_appender::non_blocking(file_appender);
-            std::mem::forget(guard);
-            tracing_subscriber::fmt()
-                .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env()
-                    .unwrap_or_else(|_| "info".into()))
-                .with_writer(file_writer)
-                .with_ansi(false)
-                .try_init().ok();
-            tracing::info!("CipherChat запущен, версия {}", env!("CARGO_PKG_VERSION"));
-        });
         let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
         let (tx, rx) = std::sync::mpsc::channel();
         let mut app = Self {
@@ -217,6 +211,7 @@ impl App {
             last_error: String::new(),
             about_open: false,
             logo_tex: None,
+            log_path: { let mut d = dirs::data_dir().unwrap_or_else(|| std::path::PathBuf::from(".")); d.push("CipherChat"); d.push("logs"); let _ = std::fs::create_dir_all(&d); d.join("cipherchat.log") },
             discover: Vec::new(),
             joined_chat_ids: Vec::new(),
             messages: Vec::new(),
@@ -346,7 +341,7 @@ impl App {
             "err" => {
                 self.auth_error = payload.to_string();
                 self.last_error = payload.to_string();
-                tracing::error!("ошибка операции: {}", payload);
+                self.log_line(&format!("ОШИБКА: {}", payload));
             }
             "ok" => self.handle_ok(payload),
             _ => {}
@@ -420,7 +415,7 @@ impl App {
                     self.search_results = list;
                     let found = self.search_results.len();
                     self.last_error.clear();
-                    tracing::info!("поиск: найдено {} пользователей", found);
+                    self.log_line(&format!("поиск \"{}\": найдено {}", self.search_query, found));
                 }
             }
             "direct_created" => {
@@ -699,6 +694,7 @@ impl App {
                 {
                     let api = self.clone_api();
                     let q = self.search_query.clone();
+                    self.log_line(&format!("ПОИСК: запрос '{}'", q));
                     let tx = self.ui_events_tx.clone();
                     self.rt.spawn(async move {
                         let r = api.search_users(&q).await
@@ -709,6 +705,7 @@ impl App {
                 if ui.button("Найти").clicked() && !self.search_query.is_empty() {
                     let api = self.clone_api();
                     let q = self.search_query.clone();
+                    self.log_line(&format!("ПОИСК: запрос '{}'", q));
                     let tx = self.ui_events_tx.clone();
                     self.rt.spawn(async move {
                         let r = api.search_users(&q).await
