@@ -49,6 +49,8 @@ pub struct App {
     pub about_open: bool,
     pub logo_tex: Option<egui::TextureHandle>,
     pub log_path: std::path::PathBuf,
+    pub me_name: String,
+    pub me_email: String,
     pub discover: Vec<Chat>,
     pub joined_chat_ids: Vec<Uuid>,
 
@@ -212,6 +214,8 @@ impl App {
             about_open: false,
             logo_tex: None,
             log_path: { let mut d = dirs::data_dir().unwrap_or_else(|| std::path::PathBuf::from(".")); d.push("CipherChat"); d.push("logs"); let _ = std::fs::create_dir_all(&d); d.join("cipherchat.log") },
+            me_name: String::new(),
+            me_email: String::new(),
             discover: Vec::new(),
             joined_chat_ids: Vec::new(),
             messages: Vec::new(),
@@ -302,7 +306,7 @@ impl App {
         self.poll_data_channel();
         match self.screen {
             Screen::Auth => self.ui_auth(ctx),
-            Screen::Chats => self.ui_chats(ctx),
+            Screen::Chats => self.ui_sidebar(ctx),
             Screen::Chat(id) => self.ui_chat(ctx, id),
             Screen::Remote => self.ui_remote(ctx),
             Screen::Ai => {
@@ -383,6 +387,19 @@ impl App {
             }
             "me_id" => {
                 self.me_id = Uuid::parse_str(data).ok();
+                let api = self.clone_api();
+                let tx = self.ui_events_tx.clone();
+                self.rt.spawn(async move {
+                    if let Ok(me) = api.me().await {
+                        let name = me.displayName.clone().unwrap_or_else(|| me.email.clone().unwrap_or_default());
+                        let _ = tx.send(format!("ok:me_info:{}|{}", name, me.email.clone().unwrap_or_default()));
+                    }
+                });
+            }
+            "me_info" => {
+                let mut parts = data.splitn(2, '|');
+                self.me_name = parts.next().unwrap_or_default().to_string();
+                self.me_email = parts.next().unwrap_or_default().to_string();
             }
             "peer_key" => {
                 self.chat_peer_key = Some(data.to_string());
@@ -545,6 +562,19 @@ impl App {
             });
     }
 
+    fn logout(&mut self) {
+        self.log_line("выход из аккаунта");
+        *self.api.token.write().unwrap() = None;
+        *self.api.refresh_token.write().unwrap() = None;
+        self.screen = Screen::Auth;
+        self.chats.clear();
+        self.messages.clear();
+        self.search_results.clear();
+        self.me_name.clear();
+        self.me_email.clear();
+        self.save_session();
+    }
+
     fn ui_auth(&mut self, ctx: &egui::Context) {
         egui::CentralPanel::default()
             .frame(egui::Frame::none().fill(Color32::from_rgb(13, 18, 32)))
@@ -653,7 +683,8 @@ impl App {
             });
     }
 
-    fn ui_chats(&mut self, ctx: &egui::Context) {
+    fn ui_sidebar(&mut self, ctx: &egui::Context) {
+        // ── Верхняя панель: логотип, аккаунт, кнопки ──
         egui::TopBottomPanel::top("chats_top").show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.add_space(2.0);
@@ -663,16 +694,84 @@ impl App {
                 }
                 ui.label(RichText::new("Чаты").size(18.0).strong());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button("⎋ Выйти").clicked() {
+                        self.logout();
+                    }
                     if ui.button("ℹ").clicked() {
                         self.about_open = !self.about_open;
+                    }
+                });
+            });
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(
+                    if self.me_name.is_empty() { "Аккаунт не выбран" } else { &self.me_name }
+                ).strong());
+                ui.label(egui::RichText::new(&self.me_email).small().weak());
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button("✨ AI Studio").clicked() {
+                        self.screen = Screen::Ai;
                     }
                     if ui.button("🖥 Remote").clicked() {
                         self.screen = Screen::Remote;
                     }
-                    if ui.button("✨ AI Studio").clicked() {
-                        self.screen = Screen::Ai;
+                });
+            });
+        });
+
+        // ── Левая панель: чаты ──
+        egui::SidePanel::left("chats_panel")
+            .default_width(320.0)
+            .resizable(true)
+            .show(ctx, |ui| {
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.label("🔍 Поиск людей:");
+                    ui.add(egui::TextEdit::singleline(&mut self.search_query)
+                        .hint_text("имя, @username или email").desired_width(200.0));
+                    if ui.button("Найти").clicked() && !self.search_query.is_empty() {
+                        let api = self.clone_api();
+                        let q = self.search_query.clone();
+                        self.log_line(&format!("ПОИСК: запрос '{}'", q));
+                        let tx = self.ui_events_tx.clone();
+                        self.rt.spawn(async move {
+                            let r = api.search_users(&q).await
+                                .map(|l| format!("ok:search:{}", serde_json::to_string(&l).unwrap_or_default()));
+                            let _ = tx.send(r.unwrap_or_else(|e| format!("err:{e}")));
+                        });
                     }
-                    if ui.button("＋ Создать").clicked() && !self.new_chat_title.is_empty() {
+                });
+                ui.separator();
+
+                // Результаты поиска
+                for u in self.search_results.clone() {
+                    ui.horizontal(|ui| {
+                        let name = u.displayName.clone().unwrap_or_else(|| u.id.to_string()[..8].into());
+                        ui.label(RichText::new(format!("👤 {name}")));
+                        if ui.small_button("💬 Диалог").clicked() {
+                            let api = self.clone_api();
+                            let peer = u.id;
+                            let tx = self.ui_events_tx.clone();
+                            self.rt.spawn(async move {
+                                let r = api.create_direct(peer).await
+                                    .map(|c| format!("ok:direct_created:{}", c.id));
+                                let _ = tx.send(r.unwrap_or_else(|e| format!("err:{e}")));
+                            });
+                        }
+                    });
+                }
+                if self.search_results.is_empty() && !self.search_query.is_empty() {
+                    ui.label(egui::RichText::new("Ничего не найдено — проверьте email или имя собеседника").weak().small());
+                }
+                if !self.last_error.is_empty() {
+                    ui.label(egui::RichText::new(&self.last_error).color(Color32::from_rgb(255, 110, 110)).small());
+                }
+
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("＋ Создать канал:").strong());
+                    ui.add(egui::TextEdit::singleline(&mut self.new_chat_title)
+                        .hint_text("Название канала").desired_width(140.0));
+                    if ui.button("Создать").clicked() && !self.new_chat_title.is_empty() {
                         self.busy = true;
                         let api = self.clone_api();
                         let title = self.new_chat_title.clone();
@@ -684,112 +783,59 @@ impl App {
                         });
                         self.new_chat_title.clear();
                     }
-                    ui.add(egui::TextEdit::singleline(&mut self.new_chat_title)
-                        .hint_text("Название канала").desired_width(140.0));
                 });
-            });
-        });
-        egui::CentralPanel::default().show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.label("🔍 Поиск людей:");
-                if ui.add(egui::TextEdit::singleline(&mut self.search_query)
-                    .hint_text("имя, @username или email").desired_width(200.0)).lost_focus()
-                    && !self.search_query.is_empty()
-                {
-                    let api = self.clone_api();
-                    let q = self.search_query.clone();
-                    self.log_line(&format!("ПОИСК: запрос '{}'", q));
-                    let tx = self.ui_events_tx.clone();
-                    self.rt.spawn(async move {
-                        let r = api.search_users(&q).await
-                            .map(|l| format!("ok:search:{}", serde_json::to_string(&l).unwrap_or_default()));
-                        let _ = tx.send(r.unwrap_or_else(|e| format!("err:{e}")));
-                    });
-                }
-                if ui.button("Найти").clicked() && !self.search_query.is_empty() {
-                    let api = self.clone_api();
-                    let q = self.search_query.clone();
-                    self.log_line(&format!("ПОИСК: запрос '{}'", q));
-                    let tx = self.ui_events_tx.clone();
-                    self.rt.spawn(async move {
-                        let r = api.search_users(&q).await
-                            .map(|l| format!("ok:search:{}", serde_json::to_string(&l).unwrap_or_default()));
-                        let _ = tx.send(r.unwrap_or_else(|e| format!("err:{e}")));
-                    });
-                }
-            });
-            for u in self.search_results.clone() {
-                ui.horizontal(|ui| {
-                    let name = u.displayName.clone().unwrap_or_else(|| u.id.to_string()[..8].into());
-                    ui.label(RichText::new(format!("👤 {name}")));
-                    if ui.small_button("💬 Диалог").clicked() {
-                        let api = self.clone_api();
-                        let peer = u.id;
-                        let tx = self.ui_events_tx.clone();
-                        self.rt.spawn(async move {
-                            let r = api.create_direct(peer).await
-                                .map(|c| format!("ok:direct_created:{}", c.id));
-                            let _ = tx.send(r.unwrap_or_else(|e| format!("err:{e}")));
-                        });
-                    }
-                });
-            if self.search_results.is_empty() && !self.search_query.is_empty() {
-                ui.label(egui::RichText::new("Ничего не найдено — проверьте email или имя собеседника").weak().small());
-            }
-            if !self.last_error.is_empty() {
-                ui.label(egui::RichText::new(&self.last_error).color(Color32::from_rgb(255, 110, 110)).small());
-            }
-            }
-            ui.separator();
-            // Каталог каналов: discover + подписка.
-            ui.horizontal(|ui| {
+
+                ui.separator();
                 ui.label(RichText::new("🗂 Каталог каналов:").strong());
-                if ui.small_button("Обновить каталог").clicked() || self.discover.is_empty() {
-                    let api = self.clone_api();
-                    let tx = self.ui_events_tx.clone();
-                    self.rt.spawn(async move {
-                        let r = api.discover().await
-                            .map(|l| format!("ok:discover:{}", serde_json::to_string(&l).unwrap_or_default()));
-                        let _ = tx.send(r.unwrap_or_else(|e| format!("err:{e}")));
-                    });
-                }
-            });
-            for d in self.discover.clone() {
-                if self.joined_chat_ids.contains(&d.id) {
-                    continue;
-                }
                 ui.horizontal(|ui| {
-                    ui.label(format!("рџ“ў {}", d.title.clone().unwrap_or_default()));
-                    if ui.small_button("➕ Подписаться").clicked() {
+                    if ui.small_button("Обновить каталог").clicked() || self.discover.is_empty() {
                         let api = self.clone_api();
-                        let id = d.id;
                         let tx = self.ui_events_tx.clone();
                         self.rt.spawn(async move {
-                            let r = api.join_chat(id).await.map(|_| "ok:joined:".to_string());
+                            let r = api.discover().await
+                                .map(|l| format!("ok:discover:{}", serde_json::to_string(&l).unwrap_or_default()));
                             let _ = tx.send(r.unwrap_or_else(|e| format!("err:{e}")));
                         });
                     }
                 });
-            }
-            ui.separator();
-            egui::ScrollArea::vertical().show(ui, |ui| {
+                for chat in self.discover.clone() {
+                    ui.horizontal(|ui| {
+                        let title = chat.title.clone().unwrap_or_else(|| "Без названия".into());
+                        ui.label(title);
+                        let joined = self.joined_chat_ids.contains(&chat.id);
+                        if !joined {
+                            if ui.small_button("➕ Подписаться").clicked() {
+                                let api = self.clone_api();
+                                let cid = chat.id;
+                                let tx = self.ui_events_tx.clone();
+                                self.rt.spawn(async move {
+                                    let r = api.join_chat(cid).await
+                                        .map(|_| "ok:joined".to_string());
+                                    let _ = tx.send(r.unwrap_or_else(|e| format!("err:{e}")));
+                                });
+                            }
+                        }
+                    });
+                }
+
+                ui.separator();
+                ui.label(RichText::new("Мои чаты:").strong());
                 for chat in self.chats.clone() {
-                    let title = chat.title.clone().unwrap_or_else(|| "Без названия".into());
-                    let id = chat.id;
-                    if ui.add(
-                        egui::Button::new(RichText::new(format!("#{title}")).size(15.0))
-                            .fill(Color32::from_rgb(240, 245, 255))
-                            .min_size(egui::vec2(ui.available_width(), 40.0)),
-                    ).clicked() {
-                        self.open_chat(id);
+                    let title = chat.title.clone().unwrap_or_else(|| "Чат".into());
+                    if ui.button(format!("💬 {title}")).clicked() {
+                        self.open_chat(chat.id);
                     }
                 }
                 if self.chats.is_empty() {
-                    ui.label("Пока нет чатов.");
+                    ui.label(egui::RichText::new("Пока нет чатов.").weak());
+                }
+                ui.add_space(6.0);
+                if !self.last_error.is_empty() {
+                    ui.label(egui::RichText::new(&self.last_error).color(Color32::from_rgb(255, 110, 110)).small());
                 }
             });
-        });
     }
+
 
     fn open_chat(&mut self, id: Uuid) {
         self.screen = Screen::Chat(id);
