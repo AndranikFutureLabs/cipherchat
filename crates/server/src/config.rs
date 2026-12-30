@@ -34,7 +34,7 @@ impl Config {
             redis_url: env::var("REDIS_URL").ok(),
             jwt_secret: env::var("JWT_SECRET").unwrap_or_else(|_| "dev-jwt-secret-change-me".into()),
             jwt_refresh_secret: env::var("JWT_REFRESH_SECRET").unwrap_or_else(|_| "dev-refresh-secret-change-me".into()),
-            jwt_expire_secs: 15 * 60,
+            jwt_expire_secs: 12 * 3600,
             refresh_expire_secs: 30 * 24 * 3600,
             code_expire_minutes: 10,
             uploads_dir: env::var("UPLOADS_DIR").unwrap_or_else(|_| "./uploads".into()),
